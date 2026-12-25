@@ -61,9 +61,9 @@ def show_settings(
 ####
 
 
-@dataclass
+@dataclass(slots=True)
 class FileReport:
-    """Track completed checks separately from discovered and successfully written files."""
+    """Accumulate errors and per-file results as the CLI processes discovered paths."""
 
     files: Sequence[Path]
     errors: list[str]

@@ -250,34 +250,30 @@ def _clause_boundary(suite: Sequence[ast.stmt], lines: Sequence[str], header_lin
 
 
 def _compound_kind(node: ast.stmt, parents: Mapping[int, ast.AST]) -> BoundaryKind:
-    if isinstance(node, FUNCTION_STATEMENTS):
-        if isinstance(parents.get(id(node)), ast.ClassDef):
-            return BoundaryKind.STATEMENT_METHOD
+    match node:
+        case ast.FunctionDef() | ast.AsyncFunctionDef():
+            if isinstance(parents.get(id(node)), ast.ClassDef):
+                return BoundaryKind.STATEMENT_METHOD
+            ####
+            return BoundaryKind.STATEMENT_FUNCTION
+        case ast.ClassDef():
+            return BoundaryKind.STATEMENT_CLASS
+        case ast.If():
+            return BoundaryKind.STATEMENT_IF
+        case ast.For() | ast.AsyncFor():
+            return BoundaryKind.STATEMENT_FOR
+        case ast.While():
+            return BoundaryKind.STATEMENT_WHILE
+        case ast.With() | ast.AsyncWith():
+            return BoundaryKind.STATEMENT_WITH
+        case ast.Try() | ast.TryStar():
+            return BoundaryKind.STATEMENT_TRY
+        case ast.Match():
+            return BoundaryKind.STATEMENT_MATCH
+        case _:
+            raise ScopeMarkersError(f"unsupported compound statement: {type(node).__name__}")
         ####
-        return BoundaryKind.STATEMENT_FUNCTION
     ####
-    if isinstance(node, ast.ClassDef):
-        return BoundaryKind.STATEMENT_CLASS
-    ####
-    if isinstance(node, ast.If):
-        return BoundaryKind.STATEMENT_IF
-    ####
-    if isinstance(node, (ast.For, ast.AsyncFor)):
-        return BoundaryKind.STATEMENT_FOR
-    ####
-    if isinstance(node, ast.While):
-        return BoundaryKind.STATEMENT_WHILE
-    ####
-    if isinstance(node, (ast.With, ast.AsyncWith)):
-        return BoundaryKind.STATEMENT_WITH
-    ####
-    if isinstance(node, TRY_STATEMENTS):
-        return BoundaryKind.STATEMENT_TRY
-    ####
-    if isinstance(node, ast.Match):
-        return BoundaryKind.STATEMENT_MATCH
-    ####
-    raise ScopeMarkersError(f"unsupported compound statement: {type(node).__name__}")
 ####
 
 
@@ -685,14 +681,15 @@ def _clause_candidates(
     headers: Mapping[str, Sequence[int]],
     inline_headers: Set[int],
 ) -> list[_BoundaryCandidate]:
-    if isinstance(node, ast.If):
-        return _if_clause_candidates(node, lines, parents, headers, inline_headers)
+    match node:
+        case ast.If():
+            return _if_clause_candidates(node, lines, parents, headers, inline_headers)
+        case ast.For() | ast.AsyncFor() | ast.While():
+            return _loop_clause_candidates(node, lines, parents, headers, inline_headers)
+        case ast.Try() | ast.TryStar():
+            return _try_clause_candidates(node, lines, parents, headers, inline_headers)
+        case _:
+            return []
+        ####
     ####
-    if isinstance(node, (ast.For, ast.AsyncFor, ast.While)):
-        return _loop_clause_candidates(node, lines, parents, headers, inline_headers)
-    ####
-    if isinstance(node, TRY_STATEMENTS):
-        return _try_clause_candidates(node, lines, parents, headers, inline_headers)
-    ####
-    return []
 ####
