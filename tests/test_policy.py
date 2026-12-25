@@ -24,20 +24,14 @@ _TIER_SOURCE = (
 )
 
 
-@pytest.mark.parametrize(
-    "preset", ("none", "definitions", "logic", "statements", "all")
-)
+@pytest.mark.parametrize("preset", ("none", "definitions", "logic", "statements", "all"))
 def test_every_policy_preset_loads_and_expands(preset: str, tmp_path: Path) -> None:
     config = tmp_path / "scope-markers.toml"
     config.write_text(f'preset = "{preset}"\n', encoding="utf-8")
 
     policy = api.load_policy(config)
 
-    expected = (
-        frozenset[api.BoundaryKind]()
-        if preset == "none"
-        else api.expand_selectors((preset,))
-    )
+    expected = frozenset[api.BoundaryKind]() if preset == "none" else api.expand_selectors((preset,))
     assert policy.selected == expected
 ####
 
@@ -55,13 +49,7 @@ def test_classic_preset_name_is_rejected_after_consolidation(tmp_path: Path) -> 
 def test_all_preset_marks_every_match_case(tmp_path: Path) -> None:
     config = tmp_path / "scope-markers.toml"
     config.write_text('preset = "all"\n', encoding="utf-8")
-    source = (
-        "match value:\n"
-        "    case 1:\n"
-        "        handle_one()\n"
-        "    case _:\n"
-        "        handle_other()\n"
-    )
+    source = "match value:\n    case 1:\n        handle_one()\n    case _:\n        handle_other()\n"
 
     assert api.format_source(source, policy=api.load_policy(config)).count("####") == 3
 ####
@@ -93,29 +81,15 @@ def test_logic_preset_marks_control_flow_without_definitions(tmp_path: Path) -> 
 
 
 def test_method_selector_distinguishes_class_methods_from_functions() -> None:
-    source = (
-        "def standalone() -> None:\n"
-        "    pass\n"
-        "class Example:\n"
-        "    def method(self) -> None:\n"
-        "        pass\n"
-    )
-    function_policy = api.MarkerPolicy(
-        selected=api.expand_selectors(("statement.function",))
-    )
-    method_policy = api.MarkerPolicy(
-        selected=api.expand_selectors(("statement.method",))
-    )
+    source = "def standalone() -> None:\n    pass\nclass Example:\n    def method(self) -> None:\n        pass\n"
+    function_policy = api.MarkerPolicy(selected=api.expand_selectors(("statement.function",)))
+    method_policy = api.MarkerPolicy(selected=api.expand_selectors(("statement.method",)))
 
     function_kinds = tuple(
-        explanation.kind
-        for explanation in api.explain_source(source, policy=function_policy)
-        if explanation.will_mark
+        explanation.kind for explanation in api.explain_source(source, policy=function_policy) if explanation.will_mark
     )
     method_kinds = tuple(
-        explanation.kind
-        for explanation in api.explain_source(source, policy=method_policy)
-        if explanation.will_mark
+        explanation.kind for explanation in api.explain_source(source, policy=method_policy) if explanation.will_mark
     )
 
     assert function_kinds == (api.BoundaryKind.STATEMENT_FUNCTION,)
@@ -137,9 +111,7 @@ def test_method_selector_distinguishes_class_methods_from_functions() -> None:
         ("all", 8),
     ),
 )
-def test_preset_tiers_have_distinct_boundary_density(
-        preset: str, marker_count: int, tmp_path: Path
-) -> None:
+def test_preset_tiers_have_distinct_boundary_density(preset: str, marker_count: int, tmp_path: Path) -> None:
     config = tmp_path / "scope-markers.toml"
     config.write_text(f'preset = "{preset}"\n', encoding="utf-8")
     policy = api.load_policy(config)
@@ -147,31 +119,31 @@ def test_preset_tiers_have_distinct_boundary_density(
     marked_kinds = {explanation.kind for explanation in explanations if explanation.will_mark}
 
     assert api.format_source(_TIER_SOURCE, policy=policy).count("####") == marker_count
-    if preset == "definitions":
-        assert marked_kinds == {
-            api.BoundaryKind.STATEMENT_FUNCTION,
-            api.BoundaryKind.STATEMENT_METHOD,
-            api.BoundaryKind.STATEMENT_CLASS,
-        }
-    elif preset == "logic":
-        assert marked_kinds == {
-            api.BoundaryKind.STATEMENT_IF,
-            api.BoundaryKind.STATEMENT_MATCH,
-            api.BoundaryKind.CLAUSE_MATCH_CASE,
-        }
-    elif preset == "statements":
-        assert api.BoundaryKind.STATEMENT_METHOD in marked_kinds
-        assert api.BoundaryKind.CLAUSE_MATCH_CASE in marked_kinds
-    else:
-        assert api.BoundaryKind.CLAUSE_IF_BODY in marked_kinds
-        assert len(
-            [
-                explanation
-                for explanation in explanations
-                if explanation.kind is api.BoundaryKind.CLAUSE_MATCH_CASE
-                and explanation.will_mark
-            ]
-        ) == 2
+    match preset:
+        case "definitions":
+            assert marked_kinds == {
+                api.BoundaryKind.STATEMENT_FUNCTION,
+                api.BoundaryKind.STATEMENT_METHOD,
+                api.BoundaryKind.STATEMENT_CLASS,
+            }
+        case "logic":
+            assert marked_kinds == {
+                api.BoundaryKind.STATEMENT_IF,
+                api.BoundaryKind.STATEMENT_MATCH,
+                api.BoundaryKind.CLAUSE_MATCH_CASE,
+            }
+        case "statements":
+            assert api.BoundaryKind.STATEMENT_METHOD in marked_kinds
+            assert api.BoundaryKind.CLAUSE_MATCH_CASE in marked_kinds
+        case "all":
+            assert api.BoundaryKind.CLAUSE_IF_BODY in marked_kinds
+            marked_cases = sum(
+                item.kind is api.BoundaryKind.CLAUSE_MATCH_CASE and item.will_mark for item in explanations
+            )
+            assert marked_cases == 2
+        case _:
+            pytest.fail(f"Unexpected preset {preset!r}")
+        ####
     ####
 ####
 
@@ -180,30 +152,23 @@ def test_preset_tiers_have_distinct_boundary_density(
     ("settings", "expected_selectors", "marker_count"),
     (
         (
-            'preset = "definitions"\n'
-            'extend-select = ["statement.if"]\n',
+            'preset = "definitions"\nextend-select = ["statement.if"]\n',
             api.expand_selectors(("definitions", "statement.if")),
             4,
         ),
         (
-            'preset = "logic"\n'
-            'extend-select = ["statement.method"]\n',
+            'preset = "logic"\nextend-select = ["statement.method"]\n',
             api.expand_selectors(("logic", "statement.method")),
             4,
         ),
         (
-            'preset = "statements"\n'
-            'ignore = ["statement.method"]\n',
-            api.expand_selectors(("statements",)) - {
-                api.BoundaryKind.STATEMENT_METHOD
-            },
+            'preset = "statements"\nignore = ["statement.method"]\n',
+            api.expand_selectors(("statements",)) - {api.BoundaryKind.STATEMENT_METHOD},
             5,
         ),
         (
-            'preset = "all"\n'
-            'ignore = ["clause.if", "clause.match.case"]\n',
-            api.expand_selectors(("all",))
-            - api.expand_selectors(("clause.if", "clause.match.case")),
+            'preset = "all"\nignore = ["clause.if", "clause.match.case"]\n',
+            api.expand_selectors(("all",)) - api.expand_selectors(("clause.if", "clause.match.case")),
             5,
         ),
         (
@@ -224,10 +189,10 @@ def test_preset_tiers_have_distinct_boundary_density(
     ),
 )
 def test_selector_composition_matrix(
-        settings: str,
-        expected_selectors: frozenset[api.BoundaryKind],
-        marker_count: int,
-        tmp_path: Path,
+    settings: str,
+    expected_selectors: frozenset[api.BoundaryKind],
+    marker_count: int,
+    tmp_path: Path,
 ) -> None:
     config = tmp_path / "scope-markers.toml"
     config.write_text(settings, encoding="utf-8")
@@ -240,48 +205,29 @@ def test_selector_composition_matrix(
 
 
 def test_statements_preset_combines_final_case_constraint_with_rule_filters(
-        tmp_path: Path,
+    tmp_path: Path,
 ) -> None:
     config = tmp_path / "scope-markers.toml"
     config.write_text(
-        'preset = "statements"\n'
-        "\n"
-        '[rules."clause.match.case"]\n'
-        "min-body-lines = 1\n",
+        'preset = "statements"\n\n[rules."clause.match.case"]\nmin-body-lines = 1\n',
         encoding="utf-8",
     )
-    source = (
-        "match value:\n"
-        "    case 1:\n"
-        "        handle_one()\n"
-        "    case _:\n"
-        "        handle_other()\n"
-    )
+    source = "match value:\n    case 1:\n        handle_one()\n    case _:\n        handle_other()\n"
 
     assert api.format_source(source, policy=api.load_policy(config)).count("####") == 2
 ####
 
 
 @pytest.mark.parametrize("selection", ("all", "clause.match.case"))
-def test_explicit_selection_does_not_inherit_final_case_filter(
-        selection: str, tmp_path: Path
-) -> None:
+def test_explicit_selection_does_not_inherit_final_case_filter(selection: str, tmp_path: Path) -> None:
     config = tmp_path / "scope-markers.toml"
     config.write_text(f'select = ["{selection}"]\n', encoding="utf-8")
-    source = (
-        "match value:\n"
-        "    case 1:\n"
-        "        handle_one()\n"
-        "    case _:\n"
-        "        handle_other()\n"
-    )
+    source = "match value:\n    case 1:\n        handle_one()\n    case _:\n        handle_other()\n"
 
     policy = api.load_policy(config)
 
     assert policy.final_case_only is False
-    assert api.format_source(source, policy=policy).count("####") == (
-        3 if selection == "all" else 2
-    )
+    assert api.format_source(source, policy=policy).count("####") == (3 if selection == "all" else 2)
 ####
 
 
@@ -289,18 +235,11 @@ def test_cli_preset_preserves_custom_match_case_rule(tmp_path: Path) -> None:
     config = tmp_path / "scope-markers.toml"
     source = tmp_path / "example.py"
     config.write_text(
-        'preset = "statements"\n'
-        "\n"
-        '[rules."clause.match.case"]\n'
-        "min-body-lines = 2\n",
+        'preset = "statements"\n\n[rules."clause.match.case"]\nmin-body-lines = 2\n',
         encoding="utf-8",
     )
     source.write_text(
-        "match value:\n"
-        "    case 1:\n"
-        "        handle_one()\n"
-        "    case _:\n"
-        "        handle_other()\n",
+        "match value:\n    case 1:\n        handle_one()\n    case _:\n        handle_other()\n",
         encoding="utf-8",
     )
 
@@ -325,9 +264,7 @@ def test_cli_preset_preserves_custom_match_case_rule(tmp_path: Path) -> None:
             api.expand_selectors(("complete-statements",)),
         ),
         (
-            'select = ["statement.if"]\n'
-            'extend-select = ["clause.if.else"]\n'
-            'ignore = ["statement.if"]\n',
+            'select = ["statement.if"]\nextend-select = ["clause.if.else"]\nignore = ["statement.if"]\n',
             api.expand_selectors(("clause.if.else",)),
         ),
         (
@@ -337,7 +274,7 @@ def test_cli_preset_preserves_custom_match_case_rule(tmp_path: Path) -> None:
     ),
 )
 def test_selector_replace_extend_ignore_combinations(
-        settings: str, expected: frozenset[api.BoundaryKind], tmp_path: Path
+    settings: str, expected: frozenset[api.BoundaryKind], tmp_path: Path
 ) -> None:
     config = tmp_path / "scope-markers.toml"
     config.write_text(settings, encoding="utf-8")
@@ -383,7 +320,7 @@ def test_every_rule_filter_overrides_global_values(tmp_path: Path) -> None:
         "min-depth = 1\n"
         "max-depth = 5\n"
         'stub-policy = "skip"\n'
-        "[rules.\"statement.if\"]\n"
+        '[rules."statement.if"]\n'
         "skip-inline-suites = true\n"
         "min-span-lines = 3\n"
         "min-body-lines = 4\n"
@@ -416,7 +353,7 @@ def test_per_file_override_applies_all_layers_in_order(tmp_path: Path) -> None:
     source.parent.mkdir()
     config.write_text(
         'preset = "definitions"\n'
-        "[rules.\"statement.function\"]\n"
+        '[rules."statement.function"]\n'
         "min-body-lines = 2\n"
         "\n"
         "[[per-file]]\n"
@@ -433,7 +370,7 @@ def test_per_file_override_applies_all_layers_in_order(tmp_path: Path) -> None:
         "min-depth = 1\n"
         "max-depth = 7\n"
         'stub-policy = "mark"\n'
-        "[per-file.rules.\"clause.if.else\"]\n"
+        '[per-file.rules."clause.if.else"]\n'
         'require = ["nested"]\n',
         encoding="utf-8",
     )
@@ -487,74 +424,63 @@ def test_per_file_select_replaces_default_match_case_filter(tmp_path: Path) -> N
     source = tmp_path / "src" / "example.py"
     source.parent.mkdir()
     config.write_text(
-        'preset = "statements"\n'
-        "\n"
-        "[[per-file]]\n"
-        'patterns = ["src/**"]\n'
-        'select = ["clause.match.case"]\n',
+        'preset = "statements"\n\n[[per-file]]\npatterns = ["src/**"]\nselect = ["clause.match.case"]\n',
         encoding="utf-8",
     )
     source.write_text(
-        "match value:\n"
-        "    case 1:\n"
-        "        handle_one()\n"
-        "    case _:\n"
-        "        handle_other()\n",
+        "match value:\n    case 1:\n        handle_one()\n    case _:\n        handle_other()\n",
         encoding="utf-8",
     )
 
     policy = api.resolve_policy(config, source)
 
     assert policy.final_case_only is False
-    assert api.format_source(source.read_text(encoding="utf-8"), policy=policy).count(
-        "####"
-    ) == 2
+    assert api.format_source(source.read_text(encoding="utf-8"), policy=policy).count("####") == 2
 ####
 
 
-def test_cli_overrides_configuration_for_every_policy_layer(
-        tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_cli_overrides_configuration_for_every_policy_layer(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     config = tmp_path / "scope-markers.toml"
     source = tmp_path / "example.py"
     config.write_text(
-        'preset = "definitions"\n'
-        "min-span-lines = 1\n"
-        'stub-policy = "skip"\n',
+        'preset = "definitions"\nmin-span-lines = 1\nstub-policy = "skip"\n',
         encoding="utf-8",
     )
     source.write_text("if ready:\n    work()\nelse:\n    recover()\n", encoding="utf-8")
 
-    assert cli.main(
-        [
-            "--config",
-            str(config),
-            "--preset",
-            "none",
-            "--select",
-            "statement.if",
-            "--extend-select",
-            "clause.if.else",
-            "--ignore",
-            "statement.if",
-            "--skip-inline-suites",
-            "--min-span-lines",
-            "2",
-            "--min-body-lines",
-            "3",
-            "--min-body-statements",
-            "4",
-            "--min-clauses",
-            "5",
-            "--min-depth",
-            "1",
-            "--max-depth",
-            "6",
-            "--mark-stubs",
-            "--show-settings",
-            str(source),
-        ]
-    ) == 0
+    assert (
+        cli.main(
+            [
+                "--config",
+                str(config),
+                "--preset",
+                "none",
+                "--select",
+                "statement.if",
+                "--extend-select",
+                "clause.if.else",
+                "--ignore",
+                "statement.if",
+                "--skip-inline-suites",
+                "--min-span-lines",
+                "2",
+                "--min-body-lines",
+                "3",
+                "--min-body-statements",
+                "4",
+                "--min-clauses",
+                "5",
+                "--min-depth",
+                "1",
+                "--max-depth",
+                "6",
+                "--mark-stubs",
+                "--show-settings",
+                str(source),
+            ]
+        )
+        == 0
+    )
 
     output = capsys.readouterr().out
     assert "select = [clause.if.else]" in output

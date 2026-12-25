@@ -118,17 +118,43 @@ scope-markers --markdown --fix README.md docs
 The default invocation is check mode. It reports files that need changes, returns status
 `1`, and leaves the files untouched.
 
+For an explicit read-only check, use `scope-markers --check src tests`. Preview discovery with
+`scope-markers --list-files src tests`. Options may appear between paths. Spell long options in full and put `--`
+before paths beginning with a dash.
+
+**Before stripping**, preview the diff. Python `--strip` removes standalone markers even in files with
+`# scope-markers: off`. Opted-out Markdown fences stay untouched.
+
+## Editor and shell pipelines
+
+Use a single `-` to read standard input. By default the command writes the complete formatted source to standard
+output, including when the input is already clean. The virtual filename selects the configuration, per-file
+overrides and diagnostic label. Scope Markers never opens that path for writing.
+
+```bash
+scope-markers --stdin-filename src/app.py - < src/app.py > formatted.py
+scope-markers --check --stdin-filename src/app.py - < src/app.py
+scope-markers --diff --stdin-filename src/app.py - < src/app.py
+scope-markers --strip - < formatted.py > stripped.py
+scope-markers --markdown --stdin-filename README.md - < README.md > preview.md
+```
+
+Use a separate output file. Redirecting to the input path truncates it before the program starts.
+The default name is `stdin.py` or `stdin.md` with `--markdown`. The filter preserves Python encoding declarations
+and newline conventions. With stdin, `--fix` also writes to stdout. Choose `--check` for a status report or
+`--diff` for a patch. Use `./-` to address a file literally named `-`.
+
 ## Choose a marker density
 
 The built-in presets cover the common policies:
 
-| Preset | Boundaries selected |
-|---|---|
-| `none` | No generated markers |
-| `definitions` | Complete functions and classes |
-| `logic` | Complete control-flow statements plus the final `match case` |
-| `statements` (recommended) | Complete compound statements plus the final `match case` |
-| `all` | Every supported statement and clause boundary |
+| Preset                     | Boundaries selected                                          |
+| -------------------------- | ------------------------------------------------------------ |
+| `none`                     | No generated markers                                         |
+| `definitions`              | Complete functions and classes                               |
+| `logic`                    | Complete control-flow statements plus the final `match case` |
+| `statements` (recommended) | Complete compound statements plus the final `match case`     |
+| `all`                      | Every supported statement and clause boundary                |
 
 `statements` is the default and recommended preset for a clear, low-noise boundary
 convention. Use `definitions` when only functions, methods, and classes should be closed;
@@ -180,22 +206,22 @@ This avoids a separate boolean option for every Python statement form.
 
 `statement.*` selectors close a complete compound statement:
 
-| Selector             | Boundary                                        |
-|----------------------|-------------------------------------------------|
+| Selector             | Boundary                                          |
+| -------------------- | ------------------------------------------------- |
 | `statement.function` | Complete standalone or nested `def` / `async def` |
 | `statement.method`   | Complete `def` or `async def` directly in a class |
-| `statement.class`    | Complete `class`                                |
-| `statement.if`       | Complete `if` / `elif` / `else` chain           |
-| `statement.for`      | Complete `for` or `async for`, including `else` |
-| `statement.while`    | Complete `while`, including `else`              |
-| `statement.with`     | Complete `with` or `async with`                 |
-| `statement.try`      | Complete `try`, handlers, `else`, and `finally` |
-| `statement.match`    | Complete `match`                                |
+| `statement.class`    | Complete `class`                                  |
+| `statement.if`       | Complete `if` / `elif` / `else` chain             |
+| `statement.for`      | Complete `for` or `async for`, including `else`   |
+| `statement.while`    | Complete `while`, including `else`                |
+| `statement.with`     | Complete `with` or `async with`                   |
+| `statement.try`      | Complete `try`, handlers, `else`, and `finally`   |
+| `statement.match`    | Complete `match`                                  |
 
 `clause.*` selectors close one suite within a compound statement:
 
 | Selector             | Boundary                           |
-|----------------------|------------------------------------|
+| -------------------- | ---------------------------------- |
 | `clause.if.body`     | Initial `if` suite                 |
 | `clause.if.elif`     | Each `elif` suite                  |
 | `clause.if.else`     | Final `else` suite                 |
@@ -250,7 +276,7 @@ Unknown settings, selectors, predicates, and values are errors rather than silen
 Shape filters are objective and independent:
 
 | Setting               | Meaning                                                     |
-|-----------------------|-------------------------------------------------------------|
+| --------------------- | ----------------------------------------------------------- |
 | `skip-inline-suites`  | Skip suites whose body begins on the header line            |
 | `min-span-lines`      | Minimum physical span from candidate header through its end |
 | `min-body-lines`      | Minimum physical-line span of an owned suite                |
@@ -328,12 +354,12 @@ require = ["has-else"]
 
 Supported predicates include:
 
-| Applies to | Predicates |
-|---|---|
+| Applies to         | Predicates                                                        |
+| ------------------ | ----------------------------------------------------------------- |
 | General candidates | `nested`, `module-level`, `class-level`, `function-level`, `stub` |
-| `statement.if` | `has-elif`, `has-else` |
-| `statement.try` | `multiple-handlers`, `has-finally` |
-| `statement.match` | `multiple-cases` |
+| `statement.if`     | `has-elif`, `has-else`                                            |
+| `statement.try`    | `multiple-handlers`, `has-finally`                                |
+| `statement.match`  | `multiple-cases`                                                  |
 
 `require` is valid only inside a selector rule.
 
@@ -377,7 +403,8 @@ scope-markers --explain src/example.py
 
 - `--config PATH` forces one configuration file.
 - `--isolated` ignores discovered configuration.
-- `--show-settings PATH` prints the resolved policy for one path.
+- `--show-settings PATH` prints the config path, matching overrides with their settings in order,
+  effective selectors, final-case behavior, filters and rule overrides. The path may be a proposed filename.
 - `--explain PATH` reports every candidate and why it is marked or skipped.
 
 Command-line policy settings override configuration.
@@ -505,7 +532,7 @@ def generated_module_entry() -> None:
     pass
 ```
 
-Normal marker formatting leaves the file untouched.
+Normal marker formatting leaves the file untouched. Explicit `--strip` still removes Python markers.
 
 ### Ignore the next boundary
 
@@ -582,30 +609,32 @@ processed without replacing the link itself.
 
 ### Operation modes
 
-| Option | Behavior |
-|---|---|
-| `--fix` | Apply the requested changes atomically |
-| `--diff` | Print a unified diff without modifying files |
-| `--strip` | Remove recognized managed markers instead of regenerating them |
-| `--markdown` | Include eligible Python fences in Markdown processing |
+| Option         | Behavior                                                            |
+| -------------- | ------------------------------------------------------------------- |
+| `--check`      | Check without writing (default for disk files)                      |
+| `--fix`        | Apply changes atomically per file                                   |
+| `--list-files` | Preview discovery without parsing source or loading marker policies |
+| `--diff`       | Print a unified diff without modifying files                        |
+| `--strip`      | Remove recognized managed markers instead of regenerating them      |
+| `--markdown`   | Include eligible Python fences in Markdown processing               |
 
-`--fix` and `--diff` are mutually exclusive. `--strip` cannot be combined with policy
-selection, shape filters, or `--indent-width`; stripping removes every recognized managed
-marker in the selected source.
+Choose one of `--check`, `--fix`, `--diff`, or `--list-files`. Stripping skips configuration discovery and rejects
+explicit configuration, policy selection, shape filters, and `--indent-width`. Use `--show-settings`, `--explain`,
+and `--list-selectors` individually, without extra input paths or processing modes.
 
 ### Policy and configuration
 
-| Option | Behavior |
-|---|---|
-| `--preset NAME` | Set the base marker-density preset |
-| `--select SELECTOR` | Replace the configured selector set |
-| `--extend-select SELECTOR` | Add a selector, group, or prefix |
-| `--ignore SELECTOR` | Remove a selector, group, or prefix |
-| `--list-selectors` | Print selectors, groups, and presets |
-| `--config PATH` | Force one configuration file |
-| `--isolated` | Ignore discovered configuration |
-| `--show-settings PATH` | Print the resolved policy for a path |
-| `--explain PATH` | Explain every candidate decision for a path |
+| Option                     | Behavior                                    |
+| -------------------------- | ------------------------------------------- |
+| `--preset NAME`            | Set the base marker-density preset          |
+| `--select SELECTOR`        | Replace the configured selector set         |
+| `--extend-select SELECTOR` | Add a selector, group, or prefix            |
+| `--ignore SELECTOR`        | Remove a selector, group, or prefix         |
+| `--list-selectors`         | Print selectors, groups, and presets        |
+| `--config PATH`            | Force one configuration file                |
+| `--isolated`               | Ignore discovered configuration             |
+| `--show-settings PATH`     | Print the resolved policy for a path        |
+| `--explain PATH`           | Explain every candidate decision for a path |
 
 The CLI also exposes the global shape filters:
 
@@ -621,30 +650,64 @@ The CLI also exposes the global shape filters:
 
 ### Discovery and output
 
-| Option | Behavior |
-|---|---|
-| `--mark-stubs` | Include `.pyi`; mark docstring-only and ellipsis-only definitions |
-| `--indent-width WIDTH` | Normalize logical block indentation before marking |
-| `--include PATTERN` | Include another Python-compatible file pattern; repeatable |
-| `--exclude PATTERN` | Exclude recursively discovered paths; repeatable |
-| `--no-default-excludes` | Disable built-in generated-directory pruning |
-| `--fail-fast` | Stop after the first changed file or processing error |
-| `--quiet` | Suppress normal status and summary output |
-| `--verbose` | Report every processed file, including clean files |
-| `--version` | Print the installed version |
+| Option                  | Behavior                                                          |
+| ----------------------- | ----------------------------------------------------------------- |
+| `--mark-stubs`          | Include `.pyi`; mark docstring-only and ellipsis-only definitions |
+| `--indent-width WIDTH`  | Normalize logical block indentation before marking                |
+| `--include PATTERN`     | Include another Python-compatible file pattern; repeatable        |
+| `--exclude PATTERN`     | Exclude recursively discovered paths; repeatable                  |
+| `--no-default-excludes` | Disable built-in generated-directory pruning                      |
+| `--fail-fast`           | Stop on errors and, in check or diff mode, the first change       |
+| `--quiet`               | Suppress normal status and summary output                         |
+| `--verbose`             | Report every processed file, including clean files                |
+| `--version`             | Print the installed version                                       |
 
 `--quiet` and `--verbose` are mutually exclusive.
 
 In `--diff` mode, standard output is reserved for patch bytes. Status and diagnostic
 messages go to standard error, so redirecting the patch is safe.
 
+### Reports and automation
+
+```bash
+scope-markers --list-files --exclude generated src
+scope-markers --check --statistics src
+scope-markers --check --output-format json src > report.json
+scope-markers --show-settings src/app.py --output-format json
+```
+
+`--statistics` prints discovered, processed, changed, clean and error totals to stderr. Processed includes
+failed inspections. With `--list-files`, only discovery runs. Empty discovery returns 0 and reports
+`no matching files` on stderr unless quiet. In JSON, check `statistics.discovered` to require a nonempty scan.
+
+`--output-format json` emits one JSON document on stdout. Check, fix and list reports include `mode`, `strip`,
+`exit_code`, `statistics`, `errors` and `files`. Each file has a path and a status of `listed`, `clean`, `changed`,
+`fixed`, `stripped`, `error`, or `unprocessed`. The single-purpose reports return settings, decisions or selector
+lists. Invalid command syntax still prints usage to stderr. JSON excludes `--diff`, source output, `--quiet`
+and `--verbose`. For piped input use `--check --output-format json -`.
+
+Discovery and policy errors prevent all writes. File processing and replacement happen individually. A later
+parse or write error can leave earlier fixes in place. Run `--check` first to inspect a whole tree.
+With `--fix --fail-fast`, successful changes continue until an error occurs. With `--check` or `--diff`,
+`--fail-fast` also stops on the first change.
+
+### Troubleshooting
+
+- **File missing from a scan?** Run `--list-files` with the same paths, globs and discovery flags. Check
+  `--mark-stubs`, `--markdown` and generated-directory exclusions. Explicit files bypass recursive exclusions.
+- **Missing marker?** Use `--explain path.py` to see opt-outs and candidate decisions. Check stub and inline filters.
+- **Unexpected policy?** Compare `--show-settings path.py` with `--isolated --show-settings path.py`. Discovery starts
+  at each input directory and searches upward. Inspect matching per-file overrides in declaration order.
+- **Invalid configuration?** Look for the file, setting and line number. A path such as `per-file.2.min-depth`
+  denotes the second override. When a line cannot be identified, use the reported table or setting name.
+
 ### Exit statuses
 
-| Status | Meaning |
-|---:|---|
-| `0` | Clean, or all requested fixes completed successfully |
-| `1` | Changes are needed in check or diff mode |
-| `2` | Discovery, configuration, decoding, tokenization, parsing, diff, or I/O failed |
+| Status | Meaning                                                                        |
+| -----: | ------------------------------------------------------------------------------ |
+|    `0` | Clean, or all requested fixes completed successfully                           |
+|    `1` | Changes are needed in check or diff mode                                       |
+|    `2` | Discovery, configuration, decoding, tokenization, parsing, diff, or I/O failed |
 
 ## Indentation normalization
 
@@ -777,8 +840,33 @@ from scope_markers.api import format_markdown_source
 formatted_markdown = format_markdown_source(markdown_text)
 ```
 
-File-oriented APIs include `inspect_file`, `process_file`, `strip_markers`, `strip_file`,
-and `discover_python_files` for callers that need inspection, discovery, or atomic writes.
+Use `inspect_file` to compare source and formatted text without writing. For batch checks, two
+named tuples are available from `scope_markers.api`.
+
+- `discover_python_files` returns `DiscoveryResult(files, errors)`. Both fields are lists.
+  Discovery can return usable files alongside errors.
+- `process_file`, `strip_file` and `process_markdown_file` return `ProcessingResult(changed, error)`.
+  On success, `changed` means a rewrite was needed with `fix=False` or performed with `fix=True`.
+  On failure, `changed` is false and `error` contains the diagnostic.
+
+```python
+from pathlib import Path
+
+from scope_markers.api import discover_python_files, process_file
+
+discovery = discover_python_files([Path("src")])
+for message in discovery.errors:
+    print(message)
+for path in discovery.files:
+    result = process_file(path, fix=False)
+    if result.error is not None:
+        print(result.error)
+    elif result.changed:
+        print(f"Needs markers in {path}")
+```
+
+Existing tuple unpacking, indexing and comparisons still work. For example,
+`changed, error = process_file(path, fix=False)` keeps the original field order.
 
 ## Boundary semantics
 
@@ -883,15 +971,17 @@ Run it with the newest Python syntax used by the target repository.
 Scope Markers owns canonical marker placement in Python source and eligible Markdown code
 fences. It does not replace the surrounding toolchain.
 
-| Concern | Responsible tool |
-|---|---|
-| Normal Python wrapping, spacing, and quoting | Ruff format or Black |
-| Marker selection and canonical placement | Scope Markers |
-| Optional logical block indentation | Scope Markers `--indent-width` |
-| Python diagnostics and type checking | Ruff and Pyright |
-| Markdown structure and prose style | rumdl or another Markdown checker |
+| Concern                                      | Responsible tool                  |
+| -------------------------------------------- | --------------------------------- |
+| Normal Python wrapping, spacing, and quoting | Ruff format or Black              |
+| Marker selection and canonical placement     | Scope Markers                     |
+| Optional logical block indentation           | Scope Markers `--indent-width`    |
+| Python diagnostics and type checking         | Ruff and Pyright                  |
+| Markdown structure and prose style           | rumdl or another Markdown checker |
 
 ## Development
+
+Follow the [Python engineering policy](AGENTS.md) when writing and reviewing structured returns.
 
 ```bash
 cd path/to/scope-markers
@@ -912,23 +1002,30 @@ python -m pip install -e ".[dev]"
 python -m scripts.ci
 ```
 
-The CI orchestrator runs the regression suite, diff-contract checks, Ruff, Black
-compatibility checks, strict Pyright, package-build validation, Scope Markers' self-check,
-and rumdl. GitHub Actions runs the same checks on Python 3.11 and 3.15 on Linux and Windows,
-matching MDREPO's oldest/newest-version matrix. Intermediate Python versions remain
-supported; run the same local command in each interpreter environment for broader
-coverage. Pull requests and pushes to `main` run automatically; other branches can
-use the manual workflow. Superseded runs are cancelled.
+Python and Markdown use a 120-column limit. Run `python -m scripts.check_format` to check Python formatting alone.
+It strips markers in memory, runs Ruff with the repository configuration, regenerates markers, and compares the result
+with each file. Add `--fix` to apply safe Ruff lint fixes before formatting and write the normalized files.
+Both modes skip files whose first nonblank line is `# scope-markers: off`. The separate lint check still reports
+violations in those files. The repository formatter assumes the default `####` width.
+Running Ruff format directly on marked sources can move comments.
+See [Repeatable Ruff composition](#repeatable-ruff-composition).
 
-Ruff is the lint checker and strict Pyright is the type checker. Black remains a
-formatter-compatibility smoke test on temporary marker-free copies, not a second
-lint or type-check gate.
+`python -m scripts.ci` checks compilation, Ruff lint and formatting, marker placement, strict Pyright, pytest with
+branch coverage (80% minimum), diff contracts, Black compatibility on temporary copies, Markdown lint and links,
+pre-commit configuration, and the installed wheel. With `--fix`, cleanup runs before validation.
 
-Version `0.0.1` is an early final release, not a mature 1.x compatibility promise. Public
-API changes before 1.0 will be documented; pin the version if exact behavior matters.
+Run `python -m pre_commit run --all-files` in the activated development environment for the local style hooks.
 
-Package versions are derived with `setuptools-scm`: a release tag such as `v0.0.1` becomes
-package version `0.0.1`, while untagged checkouts receive a PEP 440 development version.
+GitHub Actions runs the CI command on Python 3.11 and 3.15 on Linux and Windows. Pull requests and pushes to
+`main` run automatically. Other branches can use the manual workflow.
+
+## Versioning
+
+Scope Markers is in early development. Pin the version if exact behavior matters.
+The changelog records public API changes before 1.0.
+
+`setuptools-scm` derives the package version from Git. A clean checkout tagged `v0.0.2` builds version
+`0.0.2`. Untagged development commits receive a PEP 440 development version.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 

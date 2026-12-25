@@ -14,9 +14,11 @@ from scope_markers.api import format_source, strip_markers
 def _ruff(source: str) -> str:
     """Format marker-free Python with Ruff's isolated defaults."""
     completed = subprocess.run(
-        [sys.executable, "-m", "ruff", "format", "--isolated",
-         "--stdin-filename", "example.py", "-"],
-        input=source, text=True, capture_output=True, check=True,
+        [sys.executable, "-m", "ruff", "format", "--isolated", "--stdin-filename", "example.py", "-"],
+        input=source,
+        text=True,
+        capture_output=True,
+        check=True,
     )
     return completed.stdout
 ####
@@ -28,12 +30,15 @@ def _normalize(source: str) -> str:
 ####
 
 
-@pytest.mark.parametrize("source", [
-    "def first(x):\n    if x:\n        return 1\n    return 0\n\ndef second():\n    return 2\n",
-    "class Example:\n    def method(self):\n        try:\n            return [1,2]\n"
-    "        except ValueError:\n            return []\n",
-    'def example():\n    text = "####"\n    # Keep this ordinary comment.\n    return text\n',
-])
+@pytest.mark.parametrize(
+    "source",
+    [
+        "def first(x):\n    if x:\n        return 1\n    return 0\n\ndef second():\n    return 2\n",
+        "class Example:\n    def method(self):\n        try:\n            return [1,2]\n"
+        "        except ValueError:\n            return []\n",
+        'def example():\n    text = "####"\n    # Keep this ordinary comment.\n    return text\n',
+    ],
+)
 def test_default_pipeline_is_stable_and_recovers_after_ruff(source: str) -> None:
     normalized = _normalize(source)
     assert _normalize(normalized) == normalized

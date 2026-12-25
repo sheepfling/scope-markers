@@ -10,13 +10,27 @@ from collections.abc import Callable, Iterator
 from contextlib import suppress
 from io import StringIO
 from pathlib import Path
+from typing import NamedTuple
 
 
-def read_source(path: Path) -> tuple[str, str]:
+class DecodedSource(NamedTuple):
+    """Source text and the encoding needed to write it back."""
+
+    source: str
+    encoding: str
+####
+
+
+def read_source(path: Path) -> DecodedSource:
     """Read one source file while preserving its declared encoding."""
-    data = path.read_bytes()
+    return decode_source(path.read_bytes())
+####
+
+
+def decode_source(data: bytes) -> DecodedSource:
+    """Decode a Python byte stream using its encoding declaration or BOM."""
     encoding, _ = tokenize.detect_encoding(_byte_line_reader(data))
-    return data.decode(encoding), encoding
+    return DecodedSource(source=data.decode(encoding), encoding=encoding)
 ####
 
 

@@ -9,27 +9,21 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-MARKDOWN_FILES = ("README.md", "CHANGELOG.md")
+from scripts._project import ROOT
 
 
 def _rumdl_command() -> str:
     """Find rumdl in the active environment, including Windows Scripts."""
+    sibling = Path(sys.prefix) / ("Scripts/rumdl.exe" if sys.platform == "win32" else "bin/rumdl")
+    if sibling.is_file():
+        return str(sibling)
+    ####
     executable = shutil.which("rumdl")
     if executable is not None:
         return executable
     ####
-    sibling = Path(sys.executable).with_name("rumdl.exe")
-    if sibling.exists():
-        return str(sibling)
-    ####
-    sibling = sibling.with_name("rumdl")
-    if sibling.exists():
-        return str(sibling)
-    ####
     raise FileNotFoundError(
-        "rumdl is not installed; install the development dependencies with "
-        '`python -m pip install -e ".[dev]"`'
+        'rumdl is not installed; install the development dependencies with `python -m pip install -e ".[dev]"`'
     )
 ####
 
@@ -39,8 +33,7 @@ def main(argv: Sequence[str] = ()) -> int:
     parser = argparse.ArgumentParser(
         description="Check README.md and CHANGELOG.md with rumdl.",
         epilog=(
-            "By default the check is read-only. Use --fix to let rumdl rewrite "
-            "Markdown files with its safe fixes."
+            "By default the check is read-only. Use --fix to let rumdl rewrite Markdown files with its safe fixes."
         ),
     )
     parser.add_argument(
@@ -53,7 +46,7 @@ def main(argv: Sequence[str] = ()) -> int:
     if args.fix:
         command.append("--fix")
     ####
-    command.extend(MARKDOWN_FILES)
+    command.append(".")
     return subprocess.run(command, cwd=ROOT, check=False).returncode
 ####
 

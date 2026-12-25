@@ -30,10 +30,7 @@ FILE_PROCESSING_ERRORS: Final = (
 def format_error(path: Path, error: BaseException) -> str:
     """Format one file-processing error with a stable source location."""
     if isinstance(error, SyntaxError):
-        return (
-            f"{display_path(path)}:{error.lineno or 0}:{error.offset or 0}: "
-            f"{error.msg}"
-        )
+        return f"{display_path(path)}:{error.lineno or 0}:{error.offset or 0}: {error.msg}"
     ####
     if isinstance(error, tokenize.TokenError) and len(error.args) >= 2:
         message = error.args[0]

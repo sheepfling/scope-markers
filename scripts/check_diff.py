@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 import sys
@@ -60,21 +59,19 @@ STRIP_DIFF_CASES: tuple[tuple[str, Path, bytes], ...] = (
 
 
 def _run_diff_case(
-        git: str,
-        name: str,
-        relative: Path,
-        source: bytes,
-        *,
-        strip: bool = False,
+    git: str,
+    name: str,
+    relative: Path,
+    source: bytes,
+    *,
+    strip: bool = False,
 ) -> str | None:
     with TemporaryDirectory(prefix=f"{temporary_prefix('diff')}{name}-") as raw:
         root = Path(raw)
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(source)
-        initialized = subprocess.run(
-            [git, "init", "--quiet"], cwd=root, check=False, capture_output=True
-        )
+        initialized = subprocess.run([git, "init", "--quiet"], cwd=root, check=False, capture_output=True)
         if initialized.returncode:
             return initialized.stderr.decode(errors="replace")
         ####
@@ -147,16 +144,14 @@ def _check_bare_cr() -> str | None:
 
 def _check_newline_filename(git: str) -> str | None:
     """Verify a real newline-bearing filename on filesystems that permit it."""
-    if os.name == "nt":
+    if sys.platform == "win32":
         return None
     ####
     with TemporaryDirectory(prefix=temporary_prefix("diff-newline-name")) as raw:
         root = Path(raw)
         path = root / "line\nbreak.py"
         path.write_text("def example():\n    pass\n", encoding="utf-8")
-        initialized = subprocess.run(
-            [git, "init", "--quiet"], cwd=root, check=False, capture_output=True
-        )
+        initialized = subprocess.run([git, "init", "--quiet"], cwd=root, check=False, capture_output=True)
         if initialized.returncode:
             return initialized.stderr.decode(errors="replace")
         ####
@@ -191,12 +186,8 @@ def _check_subdirectory_path(git: str) -> str | None:
         (root / "src").mkdir()
         tests = root / "tests"
         tests.mkdir()
-        (tests / "example.py").write_text(
-            "def example():\n    pass\n", encoding="utf-8"
-        )
-        initialized = subprocess.run(
-            [git, "init", "--quiet"], cwd=root, check=False, capture_output=True
-        )
+        (tests / "example.py").write_text("def example():\n    pass\n", encoding="utf-8")
+        initialized = subprocess.run([git, "init", "--quiet"], cwd=root, check=False, capture_output=True)
         if initialized.returncode:
             return initialized.stderr.decode(errors="replace")
         ####
@@ -246,13 +237,9 @@ def _check_multiple_file_output(git: str) -> str | None:
         cp1252 = root / "cp1252.py"
         clean = root / "clean.py"
         utf8.write_bytes(b"# coding: utf-8\ndef example():\n    value = 'h\xc3\xa9llo'\n")
-        cp1252.write_bytes(
-            b"# coding: cp1252\ndef example():\n    value = 'h\xe9llo'\n"
-        )
+        cp1252.write_bytes(b"# coding: cp1252\ndef example():\n    value = 'h\xe9llo'\n")
         clean.write_text("value = 1\n", encoding="utf-8")
-        initialized = subprocess.run(
-            [git, "init", "--quiet"], cwd=root, check=False, capture_output=True
-        )
+        initialized = subprocess.run([git, "init", "--quiet"], cwd=root, check=False, capture_output=True)
         if initialized.returncode:
             return initialized.stderr.decode(errors="replace")
         ####
@@ -318,15 +305,11 @@ def _check_autocrlf_modes(git: str) -> str | None:
     )
     for mode in AUTOCRLF_MODES:
         for name, source in newline_cases:
-            with TemporaryDirectory(
-                    prefix=f"{temporary_prefix('autocrlf')}{mode}-{name}-"
-            ) as raw:
+            with TemporaryDirectory(prefix=f"{temporary_prefix('autocrlf')}{mode}-{name}-") as raw:
                 root = Path(raw)
                 path = root / "example.py"
                 path.write_bytes(source)
-                initialized = subprocess.run(
-                    [git, "init", "--quiet"], cwd=root, check=False, capture_output=True
-                )
+                initialized = subprocess.run([git, "init", "--quiet"], cwd=root, check=False, capture_output=True)
                 if initialized.returncode:
                     return initialized.stderr.decode(errors="replace")
                 ####

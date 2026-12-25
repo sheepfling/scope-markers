@@ -1,12 +1,39 @@
 # Changelog
 
-## 0.0.1 (planned)
+## 0.0.2
 
-- Clarify early-final release expectations and repeatable Ruff composition.
-- Correct marker-style and development-tool documentation.
-- Add Python 3.15 to the Linux/Windows CI matrix, using oldest/newest lanes.
-- Remove redundant Flake8 tooling; retain Ruff lint and strict Pyright checks.
-- Avoid duplicate branch/PR runs and cancel superseded CI runs.
+### CLI and editor support
+
+- Use `--check` for an explicit read-only check and `--list-files` to preview which files a scan will include.
+- Pipe source through `scope-markers -` to write formatted code to stdout. Use `--stdin-filename` to apply the
+  intended file's configuration without writing to that path. Use `--check -` or `--diff -` for a report or patch.
+- Add `--statistics` for file counts and `--output-format json` for automation. Empty scans now report
+  `no matching files` and still exit with status 0.
+- Show the configuration source, matching per-file overrides and effective rules in `--show-settings`.
+  Explain file opt-outs in `--explain`, suggest closer selector names and report configuration lines when available.
+
+### Changes for existing scripts
+
+- Spell out long options. Abbreviations such as `--fi` no longer trigger `--fix`. Options can appear between
+  paths, and `--` ends option parsing. Conflicting modes and extra paths on inspection commands now produce usage errors.
+- Remove `--config` and `--isolated` from `--strip` commands. Stripping skips policy discovery and now rejects
+  these previously ignored flags.
+- Discovery and policy errors prevent all writes. With `--fix --fail-fast`, successful fixes continue until an
+  error occurs. Writes remain atomic per file, so earlier fixes can remain after a later parse or write error.
+- Repeated policy diagnostics appear once. Text summaries use `1 file` for a single file.
+
+### Python API
+
+- `discover_python_files` returns `DiscoveryResult(files, errors)`. `process_file`, `strip_file` and
+  `process_markdown_file` return `ProcessingResult(changed, error)`. Import both types from `scope_markers.api`.
+  Existing tuple unpacking, indexing and equality comparisons continue to work.
+
+## 0.0.1
+
+- Documented how to preserve marker styles and run Ruff formatting before regenerating markers.
+- Added Python 3.15 to CI and tested the oldest and newest supported interpreters on Linux and Windows.
+- Consolidated linting on Ruff and retained strict Pyright checks.
+- Removed duplicate CI runs for pull requests and cancelled superseded runs.
 
 ## 0.0.1a0
 

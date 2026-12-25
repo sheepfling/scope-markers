@@ -7,41 +7,41 @@ import os
 import subprocess
 import sys
 from collections.abc import Sequence
-from pathlib import Path
 
-from scripts._project import PACKAGE_NAME, PROJECT_SLUG
+from scripts._project import PACKAGE_NAME, PROJECT_SLUG, ROOT
 
-ROOT = Path(__file__).resolve().parents[1]
 
 def ci_commands(
-        python: str = sys.executable,
-        *,
-        fix: bool = False,
+    python: str = sys.executable,
+    *,
+    fix: bool = False,
 ) -> tuple[tuple[str, ...], ...]:
     """Return the ordered, platform-independent commands used by CI."""
-    ruff = (python, "-m", "ruff", "check")
-    if fix:
-        ruff += ("--fix",)
-    ####
-    ruff += ("src", "scripts", "tests")
-    scope_markers = (python, "-m", PACKAGE_NAME)
-    if fix:
-        scope_markers += ("--fix",)
-    ####
-    scope_markers += ("src", "scripts", "tests")
-    rumdl = (python, "-m", "scripts.check_rumdl")
-    if fix:
-        rumdl += ("--fix",)
-    ####
+    paths = ("src", "scripts", "tests")
+    fixes = (
+        (
+            (python, "-m", "scripts.check_format", "--fix"),
+            (python, "-m", "scripts.check_rumdl", "--fix"),
+            (python, "-m", "mdrepo", "fix", "."),
+        )
+        if fix
+        else ()
+    )
     return (
-        (python, "-m", "pytest", "-q"),
-        (python, "-m", "scripts.check_diff"),
-        ruff,
-        (python, "-m", "scripts.check_black"),
+        *fixes,
+        (python, "-m", "compileall", "-q", *paths),
+        (python, "-m", "ruff", "check", *paths),
+        (python, "-m", "scripts.check_format"),
+        (python, "-m", PACKAGE_NAME, *paths),
         (python, "-m", "scripts.check_pyright"),
+        (python, "-m", "pytest", "-q", "--cov"),
+        (python, "-m", "scripts.check_diff"),
+        (python, "-m", "scripts.check_black"),
+        (python, "-m", "scripts.check_rumdl"),
+        (python, "-m", "mdrepo", "check", "."),
+        (python, "-m", "pre_commit", "validate-config"),
+        (python, "-m", "pre_commit", "validate-manifest"),
         (python, "-m", "scripts.check_build"),
-        scope_markers,
-        rumdl,
     )
 ####
 
@@ -51,9 +51,7 @@ def run_command(command: Sequence[str]) -> int:
     environment = os.environ.copy()
     source_path = str(ROOT / "src")
     existing_pythonpath = environment.get("PYTHONPATH")
-    environment["PYTHONPATH"] = os.pathsep.join(
-        path for path in (source_path, existing_pythonpath) if path
-    )
+    environment["PYTHONPATH"] = os.pathsep.join(path for path in (source_path, existing_pythonpath) if path)
     try:
         completed = subprocess.run(command, cwd=ROOT, env=environment, check=False)
     except OSError as error:
@@ -67,13 +65,10 @@ def run_command(command: Sequence[str]) -> int:
 def main(argv: Sequence[str] = ()) -> int:
     """Run each CI command in order, stopping at the first failure."""
     parser = argparse.ArgumentParser(
-        description=(
-            "Run the repository's checks in the same order as CI, stopping at "
-            "the first failure."
-        ),
+        description=("Run the repository's checks in the same order as CI, stopping at the first failure."),
         epilog=(
-            f"By default every check is read-only. With --fix, {PROJECT_SLUG}, "
-            "and rumdl may update files as part of validation.\n\n"
+            f"With --fix, Ruff, {PROJECT_SLUG}, rumdl, "
+            "and mdrepo may update files before validation.\n\n"
             "examples:\n"
             "  python -m scripts.ci\n"
             "  python -m scripts.ci --fix"
@@ -83,12 +78,12 @@ def main(argv: Sequence[str] = ()) -> int:
     parser.add_argument(
         "--fix",
         action="store_true",
-        help=f"allow Ruff, {PROJECT_SLUG}, and rumdl to rewrite files during validation",
+        help=f"allow Ruff, {PROJECT_SLUG}, rumdl, and mdrepo to rewrite files during validation",
     )
     args = parser.parse_args(argv)
     commands = ci_commands(fix=True) if args.fix else ci_commands()
     for command in commands:
-        print(f"$ {' '.join(command)}")
+        print(f"$ {' '.join(command)}", flush=True)
         return_code = run_command(command)
         if return_code:
             return return_code

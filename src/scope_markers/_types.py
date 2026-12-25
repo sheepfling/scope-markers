@@ -4,8 +4,25 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 from ._policy import BoundaryKind
+
+
+class DiscoveryResult(NamedTuple):
+    """Sorted source files and any diagnostics encountered during discovery."""
+
+    files: list[Path]
+    errors: list[str]
+####
+
+
+class ProcessingResult(NamedTuple):
+    """Whether a file needed changes and any error that prevented processing."""
+
+    changed: bool
+    error: str | None
+####
 
 
 @dataclass(frozen=True, slots=True)
