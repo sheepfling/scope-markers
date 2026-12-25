@@ -128,6 +128,10 @@ def _report_policy(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
 
 
 def _preflight(args: argparse.Namespace, paths: Sequence[Path], report: FileReport) -> dict[Path, MarkerPolicy]:
+    """Map each successfully checked input path to its effective marker policy.
+
+    Record policy errors in ``report``. Strip mode skips policy lookup and returns an empty map.
+    """
     policies: dict[Path, MarkerPolicy] = {}
     if args.strip:
         return policies

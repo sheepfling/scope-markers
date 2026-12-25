@@ -54,7 +54,7 @@ def has_file_scope_opt_out(lines: Sequence[str]) -> bool:
 
 
 class IgnoredRows(NamedTuple):
-    """Directive line numbers grouped by the scope of suppression."""
+    """One-based directive line numbers grouped by the scope of suppression."""
 
     next_boundary: frozenset[int]
     next_block: frozenset[int]
@@ -215,6 +215,11 @@ def _token_stream(source: str) -> Iterable[tokenize.TokenInfo]:
 
 
 def _marker_styles_from_tokens(tokens: Iterable[tokenize.TokenInfo], lines: Sequence[str]) -> dict[str, set[int]]:
+    """Map each standalone marker string to its set of zero-based indices in ``lines``.
+
+    Keys contain only the hash characters, so indentation and trailing whitespace
+    do not split occurrences of the same marker into separate sets.
+    """
     marker_lines: dict[str, set[int]] = {}
     for token in tokens:
         if token.type != tokenize.COMMENT:
@@ -261,11 +266,17 @@ def _indentation_safe_source(source: str) -> str:
 
 
 def _standalone_marker_lines(source: str, marker: str) -> set[int]:
+    """Return zero-based physical line indices where ``marker`` appears alone."""
     return _standalone_marker_styles(source).get(marker, set())
 ####
 
 
 def _standalone_marker_styles(source: str) -> dict[str, set[int]]:
+    """Map each standalone run of hashes to its set of zero-based physical line indices.
+
+    For example, ``{"##": {0, 3}}`` means the first and fourth lines contain only
+    the marker ``##`` apart from whitespace. Only observed styles have entries.
+    """
     lines = physical_lines(source)
     try:
         return _marker_styles_from_tokens(_token_stream(source), lines)
@@ -310,6 +321,7 @@ def strip_markers(source: str) -> str:
 
 
 def build_parent_map(tree: ast.AST) -> dict[int, ast.AST]:
+    """Map ``id(child)`` to its immediate parent node, omitting the root."""
     parents: dict[int, ast.AST] = {}
     for parent in ast.walk(tree):
         for child in ast.iter_child_nodes(parent):
@@ -386,6 +398,7 @@ def compound_nodes(tree: ast.AST, lines: Sequence[str]) -> list[ast.stmt]:
 
 
 def find_insertion_index(lines: Sequence[str], node: ast.stmt, indentation_width: int) -> int:
+    """Return the zero-based insertion index, or ``len(lines)`` to append at EOF."""
     if node.end_lineno is None:
         raise ScopeMarkersError(f"{type(node).__name__} at line {node.lineno} has no end location")
     ####
@@ -404,7 +417,10 @@ def find_insertion_index(lines: Sequence[str], node: ast.stmt, indentation_width
 
 
 def find_clause_header_lines(lines: Sequence[str]) -> Mapping[str, list[int]]:
-    """Index clause keywords at tokenizer-recognized statement starts."""
+    """Map each clause keyword to one-based line numbers in source order.
+
+    Only names at logical statement starts count. A missing keyword has an empty list.
+    """
     headers: dict[str, list[int]] = {keyword: [] for keyword in ("case", "else", "except", "finally")}
     at_statement_start = True
     for token in _token_stream("".join(lines)):
@@ -512,7 +528,10 @@ def ast_equivalent(left: ast.AST, right: ast.AST) -> bool:
 
 
 def _block_indentation_depths(lines: Sequence[str], source: str) -> dict[str, int]:
-    """Map source indentation prefixes to their tokenizer-recognized depths."""
+    """Map each block's literal whitespace prefix to its nesting depth.
+
+    The empty prefix has depth zero. Each INDENT token adds one level regardless of width.
+    """
     depths = {"": 0}
     depth = 0
     for token in _token_stream(source):
@@ -568,7 +587,7 @@ def _line_starts(source: str) -> Iterator[_LineStart]:
 
 
 def compound_header_lines(tree: ast.AST, clauses: Mapping[str, Sequence[int]]) -> set[int]:
-    """Return physical lines that begin compound statements or clauses."""
+    """Return one-based line numbers where compound statements or clauses begin."""
     headers = {
         candidate.lineno
         for candidate in ast.walk(tree)
@@ -582,7 +601,7 @@ def compound_header_lines(tree: ast.AST, clauses: Mapping[str, Sequence[int]]) -
 
 
 def inline_suite_header_lines(source: str, header_lines: Set[int]) -> set[int]:
-    """Return headers whose suite continues on the same physical line."""
+    """Return one-based line numbers of colons that introduce inline suites."""
     inline_headers: set[int] = set()
     ignored = {tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.ENDMARKER}
     closing = {
@@ -638,7 +657,10 @@ def inline_suite_header_lines(source: str, header_lines: Set[int]) -> set[int]:
 def _inline_suite_comment_depths(
     tree: ast.AST, lines: Sequence[str], statement_depths: Mapping[int, int]
 ) -> dict[int, int]:
-    """Infer virtual child depth for comments after inline compound suites."""
+    """Map one-based comment line numbers to inferred nesting depths after inline suites.
+
+    Each qualifying comment gets one level more than the header statement.
+    """
     comments: dict[int, int] = {}
     source = "".join(lines)
     clauses = find_clause_header_lines(lines)

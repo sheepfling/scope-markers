@@ -797,6 +797,7 @@ def _replace_filters(policy: MarkerPolicy, values: Settings) -> MarkerPolicy:
 
 
 def _rules_from_mapping(raw: object) -> dict[BoundaryKind, RuleOverride]:
+    """Map each explicitly configured boundary kind to its validated rule override."""
     if raw is None:
         return {}
     ####
@@ -880,6 +881,7 @@ def _string_array(settings: Settings, key: str) -> tuple[str, ...]:
 
 
 def _table(value: object, description: str) -> Settings:
+    """Map string keys from a TOML table to raw values awaiting setting-specific validation."""
     if not isinstance(value, dict):
         raise PolicyError(f"{description} must be a table")
     ####

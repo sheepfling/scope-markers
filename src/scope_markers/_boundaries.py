@@ -79,7 +79,10 @@ def _is_statement_candidate(candidate: _BoundaryCandidate) -> bool:
 def _directive_candidate_sort_key(
     candidate: _BoundaryCandidate,
 ) -> tuple[int, int, int, str]:
-    """Order candidates by source header, preferring its complete statement."""
+    """Sort by one-based header line, clause flag, zero-based insertion index and boundary kind.
+
+    The flag is zero for a complete statement so it precedes a clause with the same header.
+    """
     return (
         candidate.boundary.line_number,
         1 if _is_clause_candidate(candidate) else 0,
@@ -271,6 +274,7 @@ def _compound_kind(node: ast.stmt, parents: Mapping[int, ast.AST]) -> BoundaryKi
 
 
 def _if_suites(node: ast.If, parents: Mapping[int, ast.AST], lines: Sequence[str]) -> tuple[Sequence[ast.stmt], ...]:
+    """Return the if, elif and optional else bodies in source order, one statement sequence per branch."""
     suites: list[Sequence[ast.stmt]] = [node.body]
     current = node
     while (next_elif := find_next_elif(current, parents, lines)) is not None:
@@ -287,6 +291,7 @@ def _if_suites(node: ast.If, parents: Mapping[int, ast.AST], lines: Sequence[str
 def _owned_suites(
     node: ast.stmt, parents: Mapping[int, ast.AST], lines: Sequence[str]
 ) -> tuple[Sequence[ast.stmt], ...]:
+    """Return the nonempty bodies directly owned by the statement, one sequence per suite in source order."""
     match node:
         case ast.If():
             return _if_suites(node, parents, lines)
