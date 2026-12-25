@@ -8,9 +8,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ._errors import FILE_PROCESSING_ERRORS, format_error
-from ._implementation import format_source, strip_markers
+from ._implementation import format_source
 from ._policy import MarkerPolicy
 from ._source import physical_lines, read_source, write_atomic
+from ._syntax import strip_markers
 from ._types import FileInspection
 
 PYTHON_FENCE_LANGUAGES = frozenset({"py", "python", "python3"})
@@ -57,7 +58,7 @@ def _is_fence_closing(line: str, fence: str) -> bool:
     if not remainder.startswith(fence[0] * len(fence)):
         return False
     ####
-    return not remainder[len(fence):].strip(fence[0] + " \t")
+    return not remainder[len(fence) :].strip(fence[0] + " \t")
 ####
 
 
@@ -73,9 +74,7 @@ def _fence_blocks(lines: Sequence[str]) -> tuple[_FenceBlock, ...]:
         ####
         indentation, fence, info = parts
         closing_index = index + 1
-        while closing_index < len(lines) and not _is_fence_closing(
-                lines[closing_index], fence
-        ):
+        while closing_index < len(lines) and not _is_fence_closing(lines[closing_index], fence):
             closing_index += 1
         ####
         if closing_index >= len(lines):
@@ -112,31 +111,23 @@ def _remove_fence_indentation(lines: Sequence[str], indentation: str) -> tuple[s
     if not indentation:
         return tuple(lines)
     ####
-    return tuple(
-        line[min(len(indentation), len(line) - len(line.lstrip(" "))):]
-        for line in lines
-    )
+    return tuple(line[min(len(indentation), len(line) - len(line.lstrip(" "))) :] for line in lines)
 ####
 
 
 def _restore_fence_indentation(
-        lines: Sequence[str], original_lines: Sequence[str], indentation: str
+    lines: Sequence[str], original_lines: Sequence[str], indentation: str
 ) -> tuple[str, ...]:
     if not indentation:
         return tuple(lines)
     ####
-    had_indentation = any(
-        line.startswith(indentation) and line.strip("\r\n") for line in original_lines
-    )
+    had_indentation = any(line.startswith(indentation) and line.strip("\r\n") for line in original_lines)
     if not had_indentation:
         return tuple(lines)
     ####
     restored: list[str] = []
     for index, line in enumerate(lines):
-        has_original_indentation = (
-            index < len(original_lines)
-            and original_lines[index].startswith(indentation)
-        )
+        has_original_indentation = index < len(original_lines) and original_lines[index].startswith(indentation)
         if line.strip("\r\n") or has_original_indentation:
             restored.append(indentation + line)
         else:
@@ -148,13 +139,13 @@ def _restore_fence_indentation(
 
 
 def format_markdown_source(
-        source: str,
-        *,
-        filename: str = "<unknown>",
-        mark_stubs: bool = False,
-        indent_width: int | None = None,
-        strip: bool = False,
-        policy: MarkerPolicy | None = None,
+    source: str,
+    *,
+    filename: str = "<unknown>",
+    mark_stubs: bool = False,
+    indent_width: int | None = None,
+    strip: bool = False,
+    policy: MarkerPolicy | None = None,
 ) -> str:
     """Format Python fences in Markdown while preserving surrounding text."""
     lines = physical_lines(source)
@@ -164,17 +155,11 @@ def format_markdown_source(
         if not language or language[0].casefold() not in PYTHON_FENCE_LANGUAGES:
             continue
         ####
-        original_payload = tuple(
-            lines[block.opening_index + 1:block.closing_index]
-        )
-        if _has_python_ignore_directive(
-                _remove_fence_indentation(original_payload, block.indentation)
-        ):
+        original_payload = tuple(lines[block.opening_index + 1 : block.closing_index])
+        if _has_python_ignore_directive(_remove_fence_indentation(original_payload, block.indentation)):
             continue
         ####
-        payload = "".join(
-            _remove_fence_indentation(original_payload, block.indentation)
-        )
+        payload = "".join(_remove_fence_indentation(original_payload, block.indentation))
         if strip:
             formatted_payload = strip_markers(payload)
         else:
@@ -187,22 +172,20 @@ def format_markdown_source(
             )
         ####
         formatted_payload_lines = physical_lines(formatted_payload)
-        restored = _restore_fence_indentation(
-            formatted_payload_lines, original_payload, block.indentation
-        )
-        formatted_lines[block.opening_index + 1:block.closing_index] = restored
+        restored = _restore_fence_indentation(formatted_payload_lines, original_payload, block.indentation)
+        formatted_lines[block.opening_index + 1 : block.closing_index] = restored
     ####
     return "".join(formatted_lines)
 ####
 
 
 def inspect_markdown_file(
-        path: Path,
-        *,
-        mark_stubs: bool = False,
-        indent_width: int | None = None,
-        strip: bool = False,
-        policy: MarkerPolicy | None = None,
+    path: Path,
+    *,
+    mark_stubs: bool = False,
+    indent_width: int | None = None,
+    strip: bool = False,
+    policy: MarkerPolicy | None = None,
 ) -> FileInspection:
     """Read and canonicalize Python fences in one Markdown file."""
     source, encoding = read_source(path)
@@ -219,13 +202,13 @@ def inspect_markdown_file(
 
 
 def process_markdown_file(
-        path: Path,
-        *,
-        fix: bool,
-        mark_stubs: bool = False,
-        indent_width: int | None = None,
-        strip: bool = False,
-        policy: MarkerPolicy | None = None,
+    path: Path,
+    *,
+    fix: bool,
+    mark_stubs: bool = False,
+    indent_width: int | None = None,
+    strip: bool = False,
+    policy: MarkerPolicy | None = None,
 ) -> tuple[bool, str | None]:
     """Check or fix one Markdown file and return ``(changed, error)``."""
     try:

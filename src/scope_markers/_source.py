@@ -14,7 +14,12 @@ from pathlib import Path
 
 def read_source(path: Path) -> tuple[str, str]:
     """Read one source file while preserving its declared encoding."""
-    data = path.read_bytes()
+    return decode_source(path.read_bytes())
+####
+
+
+def decode_source(data: bytes) -> tuple[str, str]:
+    """Decode a Python byte stream using its encoding declaration or BOM."""
     encoding, _ = tokenize.detect_encoding(_byte_line_reader(data))
     return data.decode(encoding), encoding
 ####

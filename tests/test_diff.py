@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+from io import StringIO
 from pathlib import Path
 
 import pytest
@@ -15,16 +16,19 @@ from scope_markers import _diff, api, cli
 def test_diff_uses_shared_root_for_external_paths() -> None:
     path = Path.cwd().parent / "external-tree" / "example.py"
 
-    assert _diff._diff_path(  # pyright: ignore[reportPrivateUsage]
-        path
-    ) == "external-tree/example.py"
+    assert (
+        _diff._diff_path(  # pyright: ignore[reportPrivateUsage]
+            path
+        )
+        == "external-tree/example.py"
+    )
 ####
 
 
 def test_cli_diff_uses_shared_root_without_git(
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     original_directory = Path.cwd()
     project = tmp_path / "project"
@@ -32,14 +36,11 @@ def test_cli_diff_uses_shared_root_without_git(
     tests_dir = project / "tests"
     source_dir.mkdir(parents=True)
     tests_dir.mkdir()
-    (tests_dir / "example.py").write_text(
-        "def example():\n    pass\n", encoding="utf-8"
-    )
+    (tests_dir / "example.py").write_text("def example():\n    pass\n", encoding="utf-8")
 
     def no_repository_root(_start: Path) -> None:
         return None
     ####
-
 
     monkeypatch.setattr(  # pyright: ignore[reportPrivateUsage]
         _diff, "_repository_root", no_repository_root
@@ -59,27 +60,28 @@ def test_diff_quotes_surrogate_escaped_path_bytes() -> None:
     path = "a/" + chr(0xDCFF) + ".py"
     raw = os.fsencode(path)
 
-    assert _diff._quote_diff_path(  # pyright: ignore[reportPrivateUsage]
-        path
-    ) == '"' + "".join(
-        chr(byte) if 0x20 <= byte < 0x7F else f"\\{byte:03o}" for byte in raw
-    ) + '"'
+    assert (
+        _diff._quote_diff_path(  # pyright: ignore[reportPrivateUsage]
+            path
+        )
+        == '"' + "".join(chr(byte) if 0x20 <= byte < 0x7F else f"\\{byte:03o}" for byte in raw) + '"'
+    )
 ####
 
 
 @pytest.mark.parametrize(
     ("filename", "header"),
     (
-            ("space name.py", "--- a/space name.py\n"),
-            ('quote"name.py', '--- "a/quote\\"name.py"\n'),
-            ("tab" + chr(9) + "name.py", '--- "a/tab\\tname.py"\n'),
-            ("line" + chr(10) + "break.py", '--- "a/line\\nbreak.py"\n'),
-            ("emoji-😀.py", '--- "a/emoji-\\360\\237\\230\\200.py"\n'),
+        ("space name.py", "--- a/space name.py\n"),
+        ('quote"name.py', '--- "a/quote\\"name.py"\n'),
+        ("tab" + chr(9) + "name.py", '--- "a/tab\\tname.py"\n'),
+        ("line" + chr(10) + "break.py", '--- "a/line\\nbreak.py"\n'),
+        ("emoji-😀.py", '--- "a/emoji-\\360\\237\\230\\200.py"\n'),
     ),
 )
 def test_diff_quotes_path_metadata_for_pathological_names(
-        filename: str,
-        header: str,
+    filename: str,
+    header: str,
 ) -> None:
     path = Path(__file__).resolve().parents[1] / filename
     inspection = api.FileInspection(
@@ -95,9 +97,7 @@ def test_diff_quotes_path_metadata_for_pathological_names(
 ####
 
 
-def test_cli_diff_keeps_clean_stdout_patch_only(
-        tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_cli_diff_keeps_clean_stdout_patch_only(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = tmp_path / "clean.py"
     path.write_text("value = 1\n", encoding="utf-8")
 
@@ -109,9 +109,7 @@ def test_cli_diff_keeps_clean_stdout_patch_only(
 ####
 
 
-def test_cli_diff_marks_a_missing_final_newline(
-        tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_cli_diff_marks_a_missing_final_newline(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = tmp_path / "no-final-newline.py"
     path.write_bytes(b"def example():\n    pass")
 
@@ -124,7 +122,8 @@ def test_cli_diff_marks_a_missing_final_newline(
 
 
 def test_cli_diff_marks_missing_newline_on_unchanged_context_line(
-        tmp_path: Path, capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     path = tmp_path / "context-no-final-newline.py"
     path.write_bytes(b"if x:\n    pass\nx = 1")
@@ -150,9 +149,7 @@ def test_diff_eof_annotations_are_not_confused_with_header_lines() -> None:
 ####
 
 
-def test_cli_diff_rejects_bare_carriage_return_lines(
-        tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_cli_diff_rejects_bare_carriage_return_lines(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = tmp_path / "bare-cr.py"
     path.write_bytes(b"def example():\r    pass\r")
 
@@ -165,7 +162,7 @@ def test_cli_diff_rejects_bare_carriage_return_lines(
 
 
 def test_cli_diff_preserves_crlf_records_in_mixed_line_endings(
-        tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     path = tmp_path / "mixed-newlines.py"
     path.write_bytes(b"def first():\r\n    pass\r\ndef second():\n    pass\n")
@@ -183,9 +180,9 @@ def test_cli_diff_preserves_crlf_records_in_mixed_line_endings(
 
 
 def test_cli_diff_for_crlf_file_is_acceptable_to_git(
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     git = shutil.which("git")
     if git is None:
@@ -217,10 +214,10 @@ def test_cli_diff_for_crlf_file_is_acceptable_to_git(
 
 @pytest.mark.parametrize("argument", ("../tests/example.py", "ABSOLUTE"))
 def test_cli_diff_uses_repository_relative_labels_from_subdirectories(
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-        capsys: pytest.CaptureFixture[str],
-        argument: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argument: str,
 ) -> None:
     git = shutil.which("git")
     if git is None:
@@ -262,15 +259,15 @@ def test_cli_diff_uses_repository_relative_labels_from_subdirectories(
 @pytest.mark.parametrize(
     ("filename", "data"),
     (
-            ("utf8.py", b"# coding: utf-8\ndef example():\n    value = 'h\xc3\xa9llo'\n"),
-            ("cp1252.py", b"# coding: cp1252\ndef example():\n    value = 'h\xe9llo'\n"),
-            ("bom.py", b"\xef\xbb\xbfdef example():\n    pass\n"),
+        ("utf8.py", b"# coding: utf-8\ndef example():\n    value = 'h\xc3\xa9llo'\n"),
+        ("cp1252.py", b"# coding: cp1252\ndef example():\n    value = 'h\xe9llo'\n"),
+        ("bom.py", b"\xef\xbb\xbfdef example():\n    pass\n"),
     ),
 )
 def test_cli_diff_preserves_source_encoding_for_git(
-        tmp_path: Path,
-        filename: str,
-        data: bytes,
+    tmp_path: Path,
+    filename: str,
+    data: bytes,
 ) -> None:
     git = shutil.which("git")
     if git is None:
@@ -305,7 +302,7 @@ def test_cli_diff_preserves_source_encoding_for_git(
 
 
 def test_cli_diff_encodes_unicode_path_metadata_separately(
-        tmp_path: Path,
+    tmp_path: Path,
 ) -> None:
     git = shutil.which("git")
     if git is None:
@@ -359,7 +356,7 @@ def test_cli_diff_subprocess_preserves_crlf_bytes(tmp_path: Path) -> None:
 
 
 def test_cli_diff_marks_missing_final_newline_in_mixed_line_endings(
-        tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Mixed physical endings must remain separate in a patch."""
     path = tmp_path / "mixed-no-final-newline.py"
@@ -371,4 +368,12 @@ def test_cli_diff_marks_missing_final_newline_in_mixed_line_endings(
     assert " def first():\r\n" in output
     assert "-    pass+    pass" not in output
     assert "-    pass\n\\ No newline at end of file\n+    pass\n" in output
+####
+
+
+def test_text_only_output_decodes_headers_and_body_separately(monkeypatch: pytest.MonkeyPatch) -> None:
+    output = StringIO()
+    monkeypatch.setattr(sys, "stdout", output)
+    _diff.write_diff(["--- café\n".encode(), "+++ café\n".encode(), b"+caf\xe9\n"], "latin-1")
+    assert output.getvalue() == "--- café\n+++ café\n+café\n"
 ####

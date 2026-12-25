@@ -9,11 +9,11 @@ from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from scripts._project import temporary_prefix
+from scripts._project import ROOT, temporary_prefix
 
-ROOT = Path(__file__).resolve().parents[1]
 PYTHON_ROOTS = (ROOT / "src", ROOT / "scripts", ROOT / "tests")
-MARKERS = {"##", "####"}
+MARKERS = frozenset({"##", "####"})
+
 
 def _without_standalone_markers(source: str) -> str:
     lines = StringIO(source, newline="").readlines()
@@ -24,7 +24,7 @@ def _without_standalone_markers(source: str) -> str:
         ####
         row, column = token.start
         line = lines[row - 1]
-        if not line[:column].strip() and not line[token.end[1]:].strip():
+        if not line[:column].strip() and not line[token.end[1] :].strip():
             marker_rows.add(row - 1)
         ####
     ####

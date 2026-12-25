@@ -79,13 +79,10 @@ INLINE_SUITE_COMMENT_CASES = (
     ),
 )
 
+
 @pytest.mark.parametrize("newline", ("\n", "\r\n", "\r"))
-@pytest.mark.parametrize(
-    ("source", "expected_comment"), INLINE_SUITE_COMMENT_CASES
-)
-def test_inline_suite_comments_have_semantic_depth(
-        source: str, expected_comment: str, newline: str
-) -> None:
+@pytest.mark.parametrize(("source", "expected_comment"), INLINE_SUITE_COMMENT_CASES)
+def test_inline_suite_comments_have_semantic_depth(source: str, expected_comment: str, newline: str) -> None:
     formatted = format_source(source.replace("\n", newline), indent_width=2)
 
     comment = next(line for line in formatted.splitlines() if "# attached" in line)

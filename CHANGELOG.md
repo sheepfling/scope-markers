@@ -2,6 +2,10 @@
 
 ## 0.0.1 (planned)
 
+- Add explicit checks, file listing, stdin filtering, JSON reports and file statistics.
+- Reject abbreviated options, conflicting modes and extra inspection paths. Accept options between file paths.
+- Preflight discovery before writes. In fix mode, fail fast on errors while continuing past successful changes.
+- Report empty discovery, file opt-outs, resolved policy sources, rule overrides and configuration error locations.
 - Clarify early-final release expectations and repeatable Ruff composition.
 - Correct marker-style and development-tool documentation.
 - Add Python 3.15 to the Linux/Windows CI matrix, using oldest/newest lanes.

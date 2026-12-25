@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import venv
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from scripts._project import temporary_prefix
+from scripts._project import ROOT, temporary_prefix
 
-ROOT = Path(__file__).resolve().parents[1]
 _SMOKE = """
 from importlib.metadata import version
 from scope_markers.api import __version__, format_source, strip_markers, format_markdown_source
@@ -22,6 +22,7 @@ assert format_source(formatted) == formatted
 assert strip_markers(formatted) == source
 assert "####" in format_markdown_source("```python\\n" + source + "```\\n")
 """
+
 
 def main() -> int:
     """Verify wheel packaging without reusing stale distribution artifacts."""
@@ -45,19 +46,37 @@ def main() -> int:
         environment = Path(output) / "consumer"
         venv.EnvBuilder(with_pip=True).create(environment)
         python = environment / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
-        wheel, = Path(output).glob("*.whl")
+        (wheel,) = Path(output).glob("*.whl")
         installed = subprocess.run(
             [str(python), "-I", "-m", "pip", "install", "--no-index", "--no-deps", str(wheel)],
-            cwd=output, check=False,
+            cwd=output,
+            check=False,
         ).returncode
         if installed:
             return installed
         ####
-        for arguments in (("-m", "scope_markers", "--help"),
-                          ("-m", "scope_markers", "--version"),
-                          ("-c", _SMOKE)):
+        executable = python.with_name("scope-markers.exe" if sys.platform == "win32" else "scope-markers")
+        source = b"if ready: run()\n"
+        # The CI runner puts the checkout on PYTHONPATH. Exercise only the wheel here.
+        consumer_env = os.environ.copy()
+        consumer_env.pop("PYTHONPATH", None)
+        filtered = subprocess.run(
+            [str(executable), "--isolated", "--stdin-filename", "buffer.py", "-"],
+            cwd=output,
+            env=consumer_env,
+            input=source,
+            stdout=subprocess.PIPE,
+            check=False,
+        )
+        if filtered.returncode or filtered.stdout != source + b"####\n":
+            print("Installed scope-markers stdin smoke test failed", file=sys.stderr)
+            return 1
+        ####
+        for arguments in (("-m", "scope_markers", "--help"), ("-m", "scope_markers", "--version"), ("-c", _SMOKE)):
             result = subprocess.run(
-                [str(python), "-I", *arguments], cwd=output, check=False,
+                [str(python), "-I", *arguments],
+                cwd=output,
+                check=False,
             ).returncode
             if result:
                 return result

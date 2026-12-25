@@ -27,7 +27,7 @@ def _repository_root(start: Path) -> Path | None:
 def _diff_path(path: Path) -> str:
     """Return a normalized, patch-safe path label."""
     absolute = path.resolve(strict=False)
-    working_directory = Path.cwd().resolve()
+    working_directory = Path().resolve()
     root = _repository_root(working_directory)
     if root is not None:
         try:
@@ -37,11 +37,10 @@ def _diff_path(path: Path) -> str:
         ####
     ####
     if root is None:
-        try:
-            root = Path(os.path.commonpath((working_directory, absolute)))
-        except ValueError:
-            root = Path(absolute.anchor)
-        ####
+        root = next(
+            (parent for parent in (working_directory, *working_directory.parents) if absolute.is_relative_to(parent)),
+            Path(absolute.anchor),
+        )
     ####
     try:
         return absolute.relative_to(root).as_posix()
@@ -53,11 +52,8 @@ def _diff_path(path: Path) -> str:
 
 def _quote_diff_path(path: str) -> str:
     """Quote non-ASCII path metadata using Git's C-style octal escapes."""
-    if any(0xD800 <= ord(character) <= 0xDFFF for character in path):
-        raw = os.fsencode(path)
-    else:
-        raw = path.encode("utf-8")
-    ####
+    has_surrogates = any(0xD800 <= ord(character) <= 0xDFFF for character in path)
+    raw = os.fsencode(path) if has_surrogates else path.encode("utf-8")
     if all(0x20 <= byte < 0x7F and byte not in b'"\\' for byte in raw):
         return path
     ####
@@ -103,8 +99,7 @@ def render_diff(inspection: FileInspection) -> tuple[bytes, ...]:
     formatted = inspection.formatted
     if _contains_bare_cr(source):
         raise ScopeMarkersError(
-            "cannot render a patch for bare-CR line endings; "
-            "use --fix or convert the file to LF or CRLF first"
+            "cannot render a patch for bare-CR line endings; use --fix or convert the file to LF or CRLF first"
         )
     ####
     if inspection.encoding.casefold() == "utf-8-sig":
@@ -133,10 +128,7 @@ def render_diff(inspection: FileInspection) -> tuple[bytes, ...]:
         ####
     ####
     encoding = _diff_encoding(inspection.encoding)
-    return tuple(
-        line.encode("utf-8" if index < 2 else encoding)
-        for index, line in enumerate(output)
-    )
+    return tuple(line.encode("utf-8" if index < 2 else encoding) for index, line in enumerate(output))
 ####
 
 
@@ -159,16 +151,16 @@ def write_diff(diff: Sequence[bytes], encoding: str) -> None:
 
 
 def _is_missing_final_newline(
-        line: str,
-        source_final_line: str | None,
-        formatted_final_line: str | None,
+    line: str,
+    source_final_line: str | None,
+    formatted_final_line: str | None,
 ) -> bool:
     if not line or line[0] not in "-+":
         if line and line[0] == " ":
             return (
-                    source_final_line is not None
-                    and formatted_final_line is not None
-                    and line[1:] == source_final_line == formatted_final_line
+                source_final_line is not None
+                and formatted_final_line is not None
+                and line[1:] == source_final_line == formatted_final_line
             )
         ####
         return False
@@ -183,7 +175,7 @@ def _diff_lines(source: str) -> list[str]:
     lines: list[str] = []
     for line in physical_lines(source):
         if line.endswith("\r\n"):
-            # Keep CRLF in the record so patches apply to CRLF files. The
+            # Keep CRLF in the record so patches apply to CRLF files.
             # The embedded CRLF supplies the record ending required by difflib.
             lines.append(line)
         elif line.endswith(("\r", "\n")):

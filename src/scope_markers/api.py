@@ -5,19 +5,17 @@ module. The implementation remains private so its internals can evolve without
 requiring callers to depend on private names.
 """
 
+from ._discovery import discover_python_files, python_files
 from ._errors import ScopeMarkersError
 from ._implementation import (
     __version__,
-    discover_python_files,
     explain_file,
     explain_source,
     format_source,
     inspect_file,
     inspect_stripped_file,
     process_file,
-    python_files,
     strip_file,
-    strip_markers,
 )
 from ._markdown import (
     format_markdown_source,
@@ -36,6 +34,7 @@ from ._policy import (
     resolve_policy,
     statements_policy,
 )
+from ._syntax import strip_markers
 from ._types import BoundaryExplanation, FileInspection, ScopeBoundary
 
 __all__ = (
