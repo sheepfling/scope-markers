@@ -11,7 +11,6 @@ from ._policy import BoundaryKind, MarkerPolicy, PolicyDecision
 from ._syntax import (
     COMPOUND_STATEMENTS,
     FUNCTION_STATEMENTS,
-    TRY_STATEMENTS,
     build_parent_map,
     compound_boundary,
     compound_header_lines,
@@ -25,7 +24,6 @@ from ._syntax import (
     is_stub_function,
     leading_whitespace,
     match_case_boundary,
-    match_case_header_lines,
     measure_indentation,
 )
 from ._types import ScopeBoundary
@@ -178,14 +176,9 @@ def ignored_candidate_identities(
 def boundary_candidates(tree: ast.AST, lines: Sequence[str]) -> list[_BoundaryCandidate]:
     parents = build_parent_map(tree)
     nodes = compound_nodes(tree, lines)
-    case_header_lines = match_case_header_lines(lines)
     clause_header_lines = find_clause_header_lines(lines)
-    inline_headers = inline_suite_header_lines(
-        "".join(lines),
-        compound_header_lines(tree, lines)
-        | set(case_header_lines)
-        | {line for headers in clause_header_lines.values() for line in headers},
-    )
+    case_header_lines = clause_header_lines["case"]
+    inline_headers = inline_suite_header_lines("".join(lines), compound_header_lines(tree, clause_header_lines))
     candidates = [_compound_candidate(node, lines, parents, inline_headers) for node in nodes]
     for node in nodes:
         candidates.extend(
@@ -294,29 +287,22 @@ def _if_suites(node: ast.If, parents: Mapping[int, ast.AST], lines: Sequence[str
 def _owned_suites(
     node: ast.stmt, parents: Mapping[int, ast.AST], lines: Sequence[str]
 ) -> tuple[Sequence[ast.stmt], ...]:
-    if isinstance(node, ast.If):
-        return _if_suites(node, parents, lines)
+    match node:
+        case ast.If():
+            return _if_suites(node, parents, lines)
+        case ast.For() | ast.AsyncFor() | ast.While():
+            return tuple(suite for suite in (node.body, node.orelse) if suite)
+        case ast.Try() | ast.TryStar():
+            suites = (node.body, *(handler.body for handler in node.handlers), node.orelse, node.finalbody)
+            return tuple(suite for suite in suites if suite)
+        case ast.Match():
+            return tuple(case.body for case in node.cases if case.body)
+        case ast.FunctionDef() | ast.AsyncFunctionDef() | ast.ClassDef() | ast.With() | ast.AsyncWith():
+            return (node.body,) if node.body else ()
+        case _:
+            return ()
+        ####
     ####
-    if isinstance(node, (ast.For, ast.AsyncFor, ast.While)):
-        return tuple(suite for suite in (node.body, node.orelse) if suite)
-    ####
-    if isinstance(node, TRY_STATEMENTS):
-        return tuple(
-            suite
-            for suite in (
-                node.body,
-                *(handler.body for handler in node.handlers),
-                node.orelse,
-                node.finalbody,
-            )
-            if suite
-        )
-    ####
-    if isinstance(node, ast.Match):
-        return tuple(case.body for case in node.cases if case.body)
-    ####
-    body = getattr(node, "body", ())
-    return (body,) if body else ()
 ####
 
 
@@ -367,28 +353,30 @@ def _candidate_facts(
     if is_stub_function(node):
         facts.add("stub")
     ####
-    if isinstance(node, ast.If):
-        current = node
-        has_elif = False
-        while (next_elif := find_next_elif(current, parents, lines)) is not None:
-            has_elif = True
-            current = next_elif
+    match node:
+        case ast.If():
+            current = node
+            while (next_elif := find_next_elif(current, parents, lines)) is not None:
+                current = next_elif
+            ####
+            if current is not node:
+                facts.add("has-elif")
+            ####
+            if current.orelse:
+                facts.add("has-else")
+            ####
+        case ast.Try() | ast.TryStar():
+            if len(node.handlers) > 1:
+                facts.add("multiple-handlers")
+            ####
+            if node.finalbody:
+                facts.add("has-finally")
+            ####
+        case ast.Match() if len(node.cases) > 1:
+            facts.add("multiple-cases")
+        case _:
+            pass
         ####
-        if has_elif:
-            facts.add("has-elif")
-        ####
-        if current.orelse:
-            facts.add("has-else")
-        ####
-    elif isinstance(node, TRY_STATEMENTS):
-        if len(node.handlers) > 1:
-            facts.add("multiple-handlers")
-        ####
-        if node.finalbody:
-            facts.add("has-finally")
-        ####
-    elif isinstance(node, ast.Match) and len(node.cases) > 1:
-        facts.add("multiple-cases")
     ####
     return frozenset(facts)
 ####

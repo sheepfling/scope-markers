@@ -168,12 +168,16 @@ def measure_indentation(indentation: str) -> int:
     """Return Python's visual indentation width for spaces, tabs, and form-feed characters."""
     width = 0
     for character in indentation:
-        if character == " ":
-            width += 1
-        elif character == "\t":
-            width = (width // 8 + 1) * 8
-        elif character == "\f":
-            width = 0
+        match character:
+            case " ":
+                width += 1
+            case "\t":
+                width = (width // 8 + 1) * 8
+            case "\f":
+                width = 0
+            case _:
+                continue
+            ####
         ####
     ####
     return width
@@ -399,48 +403,23 @@ def find_insertion_index(lines: Sequence[str], node: ast.stmt, indentation_width
 ####
 
 
-def match_case_header_lines(lines: Sequence[str]) -> list[int]:
-    case_lines: list[int] = []
-    at_statement_start = True
-    source = "".join(lines)
-    for token in _token_stream(source):
-        if token.type == tokenize.NAME and token.string == "case" and at_statement_start:
-            case_lines.append(token.start[0])
-        ####
-        # NL and backslash continuations stay in the same logical statement;
-        # only NEWLINE can begin another clause header.
-        if token.type == tokenize.NEWLINE:
-            at_statement_start = True
-        elif token.type not in (
-            tokenize.INDENT,
-            tokenize.DEDENT,
-            tokenize.COMMENT,
-            tokenize.NL,
-        ):
-            at_statement_start = False
-        ####
-    ####
-    return case_lines
-####
-
-
 def find_clause_header_lines(lines: Sequence[str]) -> Mapping[str, list[int]]:
     """Index clause keywords at tokenizer-recognized statement starts."""
-    headers: dict[str, list[int]] = {keyword: [] for keyword in ("else", "except", "finally")}
+    headers: dict[str, list[int]] = {keyword: [] for keyword in ("case", "else", "except", "finally")}
     at_statement_start = True
     for token in _token_stream("".join(lines)):
-        if token.type == tokenize.NAME and token.string in headers and at_statement_start:
-            headers[token.string].append(token.start[0])
-        ####
-        if token.type == tokenize.NEWLINE:
-            at_statement_start = True
-        elif token.type not in (
-            tokenize.INDENT,
-            tokenize.DEDENT,
-            tokenize.COMMENT,
-            tokenize.NL,
-        ):
-            at_statement_start = False
+        match token.type:
+            case tokenize.NEWLINE:
+                at_statement_start = True
+            case tokenize.INDENT | tokenize.DEDENT | tokenize.COMMENT | tokenize.NL:
+                # A continuation does not start a new logical statement.
+                continue
+            case _:
+                if at_statement_start and token.type == tokenize.NAME and token.string in headers:
+                    headers[token.string].append(token.start[0])
+                ####
+                at_statement_start = False
+            ####
         ####
     ####
     return headers
@@ -551,59 +530,52 @@ def _block_indentation_depths(lines: Sequence[str], source: str) -> dict[str, in
 ####
 
 
-def _logical_statement_depths(source: str) -> dict[int, int]:
-    """Return tokenizer-recognized block depth for each logical statement line."""
-    depths: dict[int, int] = {}
-    depth = 0
-    at_statement_start = True
-    for token in _token_stream(source):
-        if token.type == tokenize.INDENT:
-            depth += 1
-            continue
-        ####
-        if token.type == tokenize.DEDENT:
-            depth -= 1
-            continue
-        ####
-        if token.type == tokenize.NEWLINE:
-            at_statement_start = True
-            continue
-        ####
-        if token.type in (tokenize.COMMENT, tokenize.NL, tokenize.ENDMARKER):
-            continue
-        ####
-        if at_statement_start:
-            depths[token.start[0]] = depth
-        ####
-        at_statement_start = False
-    ####
-    return depths
+class _LineStart(NamedTuple):
+    """A statement start or standalone comment eligible for reindentation."""
+
+    row: int
+    depth: int
+    comment: bool
 ####
 
 
-def compound_header_lines(tree: ast.AST, lines: Sequence[str]) -> set[int]:
+def _line_starts(source: str) -> Iterator[_LineStart]:
+    depth = 0
+    at_statement_start = True
+    for token in _token_stream(source):
+        match token.type:
+            case tokenize.INDENT:
+                depth += 1
+            case tokenize.DEDENT:
+                depth -= 1
+            case tokenize.NEWLINE:
+                at_statement_start = True
+            case tokenize.COMMENT:
+                if at_statement_start:
+                    yield _LineStart(token.start[0], depth, comment=True)
+                ####
+            case tokenize.NL | tokenize.ENDMARKER:
+                continue
+            case _:
+                if at_statement_start:
+                    yield _LineStart(token.start[0], depth, comment=False)
+                    at_statement_start = False
+                ####
+            ####
+        ####
+    ####
+####
+
+
+def compound_header_lines(tree: ast.AST, clauses: Mapping[str, Sequence[int]]) -> set[int]:
     """Return physical lines that begin compound statements or clauses."""
     headers = {
         candidate.lineno
         for candidate in ast.walk(tree)
         if isinstance(candidate, ast.stmt) and isinstance(candidate, COMPOUND_STATEMENTS)
     }
-    headers.update(match_case_header_lines(lines))
-    at_statement_start = True
-    for token in _token_stream("".join(lines)):
-        if token.type == tokenize.NAME and token.string in {"else", "except", "finally"} and at_statement_start:
-            headers.add(token.start[0])
-        ####
-        if token.type == tokenize.NEWLINE:
-            at_statement_start = True
-        elif token.type not in (
-            tokenize.INDENT,
-            tokenize.DEDENT,
-            tokenize.COMMENT,
-            tokenize.NL,
-        ):
-            at_statement_start = False
-        ####
+    for rows in clauses.values():
+        headers.update(rows)
     ####
     return headers
 ####
@@ -613,7 +585,6 @@ def inline_suite_header_lines(source: str, header_lines: Set[int]) -> set[int]:
     """Return headers whose suite continues on the same physical line."""
     inline_headers: set[int] = set()
     ignored = {tokenize.COMMENT, tokenize.NL, tokenize.NEWLINE, tokenize.ENDMARKER}
-    opening = {"(", "[", "{"}
     closing = {
         ")": "(",
         "]": "[",
@@ -637,22 +608,23 @@ def inline_suite_header_lines(source: str, header_lines: Set[int]) -> set[int]:
             continue
         ####
         if colon_row is None:
-            if token.type == tokenize.OP and token.string in opening:
-                bracket_stack.append(token.string)
+            if token.type != tokenize.OP:
                 continue
             ####
-            if token.type == tokenize.OP and token.string in closing:
-                if bracket_stack and bracket_stack[-1] == closing[token.string]:
-                    bracket_stack.pop()
+            match token.string:
+                case "(" | "[" | "{":
+                    bracket_stack.append(token.string)
+                case ")" | "]" | "}":
+                    if bracket_stack and bracket_stack[-1] == closing[token.string]:
+                        bracket_stack.pop()
+                    ####
+                case ":" if not bracket_stack:
+                    colon_row = token.start[0]
+                case _:
+                    pass
                 ####
-                continue
             ####
-            if token.type == tokenize.OP and token.string == ":" and not bracket_stack:
-                colon_row = token.start[0]
-            ####
-            continue
-        ####
-        if token.type not in ignored:
+        elif token.type not in ignored:
             inline_headers.add(colon_row)
             active_row = None
             bracket_stack.clear()
@@ -669,7 +641,8 @@ def _inline_suite_comment_depths(
     """Infer virtual child depth for comments after inline compound suites."""
     comments: dict[int, int] = {}
     source = "".join(lines)
-    headers = inline_suite_header_lines(source, compound_header_lines(tree, lines))
+    clauses = find_clause_header_lines(lines)
+    headers = inline_suite_header_lines(source, compound_header_lines(tree, clauses))
     for row in headers:
         depth = statement_depths.get(row)
         if depth is None:
@@ -714,43 +687,24 @@ def reindent_source(source: str, indent_width: int) -> str:
     original_tree = ast.parse(source)
     lines = physical_lines(source)
     prefix_depths = _block_indentation_depths(lines, source)
-    inline_comment_depths = _inline_suite_comment_depths(original_tree, lines, _logical_statement_depths(source))
-    depth = 0
-    at_statement_start = True
-    for token in _token_stream(source):
-        if token.type == tokenize.INDENT:
-            depth += 1
+    starts = list(_line_starts(source))
+    statement_depths = {start.row: start.depth for start in starts if not start.comment}
+    inline_comment_depths = _inline_suite_comment_depths(original_tree, lines, statement_depths)
+    for start in starts:
+        row = start.row
+        if not 1 <= row <= len(lines):
             continue
         ####
-        if token.type == tokenize.DEDENT:
-            depth -= 1
-            continue
-        ####
-        if token.type == tokenize.NEWLINE:
-            at_statement_start = True
-            continue
-        ####
-        if token.type == tokenize.COMMENT and at_statement_start:
-            row = token.start[0]
-            if 1 <= row <= len(lines):
-                prefix = leading_whitespace(lines[row - 1])
-                comment_depth = inline_comment_depths.get(row, prefix_depths.get(prefix))
-                if comment_depth is not None:
-                    lines[row - 1] = _replace_indentation(lines[row - 1], " " * (indent_width * comment_depth))
-                ####
+        depth = start.depth
+        if start.comment:
+            prefix = leading_whitespace(lines[row - 1])
+            comment_depth = inline_comment_depths.get(row, prefix_depths.get(prefix))
+            if comment_depth is None:
+                continue
             ####
-            continue
+            depth = comment_depth
         ####
-        if token.type in (tokenize.NL, tokenize.ENDMARKER):
-            continue
-        ####
-        if at_statement_start:
-            row = token.start[0]
-            if 1 <= row <= len(lines):
-                lines[row - 1] = _replace_indentation(lines[row - 1], " " * (indent_width * depth))
-            ####
-        ####
-        at_statement_start = False
+        lines[row - 1] = _replace_indentation(lines[row - 1], " " * (indent_width * depth))
     ####
     reindented = "".join(lines)
     if not ast_equivalent(ast.parse(reindented), original_tree):

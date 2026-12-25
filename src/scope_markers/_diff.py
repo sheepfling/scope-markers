@@ -59,20 +59,20 @@ def _quote_diff_path(path: str) -> str:
     ####
     escaped: list[str] = ['"']
     for byte in raw:
-        if byte == ord('"'):
-            escaped.append('\\"')
-        elif byte == ord("\\"):
-            escaped.append("\\\\")
-        elif byte == 9:
-            escaped.append("\\t")
-        elif byte == 10:
-            escaped.append("\\n")
-        elif byte == 13:
-            escaped.append("\\r")
-        elif 0x20 <= byte < 0x7F:
-            escaped.append(chr(byte))
-        else:
-            escaped.append(f"\\{byte:03o}")
+        match chr(byte):
+            case '"' | "\\" as character:
+                escaped.append("\\" + character)
+            case "\t":
+                escaped.append("\\t")
+            case "\n":
+                escaped.append("\\n")
+            case "\r":
+                escaped.append("\\r")
+            case character if 0x20 <= byte < 0x7F:
+                escaped.append(character)
+            case _:
+                escaped.append(f"\\{byte:03o}")
+            ####
         ####
     ####
     escaped.append('"')

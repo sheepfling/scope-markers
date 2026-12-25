@@ -119,33 +119,31 @@ def test_preset_tiers_have_distinct_boundary_density(preset: str, marker_count: 
     marked_kinds = {explanation.kind for explanation in explanations if explanation.will_mark}
 
     assert api.format_source(_TIER_SOURCE, policy=policy).count("####") == marker_count
-    if preset == "definitions":
-        assert marked_kinds == {
-            api.BoundaryKind.STATEMENT_FUNCTION,
-            api.BoundaryKind.STATEMENT_METHOD,
-            api.BoundaryKind.STATEMENT_CLASS,
-        }
-    elif preset == "logic":
-        assert marked_kinds == {
-            api.BoundaryKind.STATEMENT_IF,
-            api.BoundaryKind.STATEMENT_MATCH,
-            api.BoundaryKind.CLAUSE_MATCH_CASE,
-        }
-    elif preset == "statements":
-        assert api.BoundaryKind.STATEMENT_METHOD in marked_kinds
-        assert api.BoundaryKind.CLAUSE_MATCH_CASE in marked_kinds
-    else:
-        assert api.BoundaryKind.CLAUSE_IF_BODY in marked_kinds
-        assert (
-            len(
-                [
-                    explanation
-                    for explanation in explanations
-                    if explanation.kind is api.BoundaryKind.CLAUSE_MATCH_CASE and explanation.will_mark
-                ]
+    match preset:
+        case "definitions":
+            assert marked_kinds == {
+                api.BoundaryKind.STATEMENT_FUNCTION,
+                api.BoundaryKind.STATEMENT_METHOD,
+                api.BoundaryKind.STATEMENT_CLASS,
+            }
+        case "logic":
+            assert marked_kinds == {
+                api.BoundaryKind.STATEMENT_IF,
+                api.BoundaryKind.STATEMENT_MATCH,
+                api.BoundaryKind.CLAUSE_MATCH_CASE,
+            }
+        case "statements":
+            assert api.BoundaryKind.STATEMENT_METHOD in marked_kinds
+            assert api.BoundaryKind.CLAUSE_MATCH_CASE in marked_kinds
+        case "all":
+            assert api.BoundaryKind.CLAUSE_IF_BODY in marked_kinds
+            marked_cases = sum(
+                item.kind is api.BoundaryKind.CLAUSE_MATCH_CASE and item.will_mark for item in explanations
             )
-            == 2
-        )
+            assert marked_cases == 2
+        case _:
+            pytest.fail(f"Unexpected preset {preset!r}")
+        ####
     ####
 ####
 

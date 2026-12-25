@@ -358,3 +358,46 @@ def test_cli_policy_options_are_listed_and_rejected_while_stripping(capsys: pyte
     assert error.value.code == 2
     assert "marker-policy options cannot be used with --strip" in capsys.readouterr().err
 ####
+
+
+@pytest.mark.parametrize(
+    ("selector", "required", "accepted", "rejected"),
+    [
+        (
+            "statement.if",
+            ("has-elif", "has-else"),
+            "if a: run()\nelif b: wait()\nelse: stop()\n",
+            "if a: run()\nelif b: wait()\n",
+        ),
+        (
+            "statement.try",
+            ("multiple-handlers", "has-finally"),
+            "try: work()\nexcept ValueError: retry()\nexcept OSError: stop()\nfinally: close()\n",
+            "try: work()\nexcept ValueError: retry()\nfinally: close()\n",
+        ),
+        (
+            "statement.try",
+            ("multiple-handlers", "has-finally"),
+            "try: work()\nexcept* ValueError: retry()\nexcept* OSError: stop()\nfinally: close()\n",
+            "try: work()\nexcept* ValueError: retry()\nexcept* OSError: stop()\n",
+        ),
+        (
+            "statement.match",
+            ("multiple-cases",),
+            "match x:\n    case 1: run()\n    case _: stop()\n",
+            "match x:\n    case _: stop()\n",
+        ),
+    ],
+)
+def test_statement_predicates_require_all_matching_facts(
+    tmp_path: Path, selector: str, required: tuple[str, ...], accepted: str, rejected: str
+) -> None:
+    config = tmp_path / "scope-markers.toml"
+    config.write_text(
+        f'select = ["{selector}"]\n[rules."{selector}"]\nrequire = {list(required)!r}\n',
+        encoding="utf-8",
+    )
+    policy = api.load_policy(config)
+    assert api.format_source(accepted, policy=policy) == accepted + "####\n"
+    assert api.format_source(rejected, policy=policy) == rejected
+####

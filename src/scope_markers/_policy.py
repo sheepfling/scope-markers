@@ -777,14 +777,17 @@ def _replace_filters(policy: MarkerPolicy, values: Settings) -> MarkerPolicy:
             continue
         ####
         attribute = key.replace("-", "_")
-        if key == "stub-policy":
-            replacements[attribute] = _stub_policy(values[key])
-        elif key == "skip-inline-suites":
-            replacements[attribute] = _bool(values[key], key)
-        elif key == "max-depth" and values[key] is None:
-            replacements[attribute] = None
-        else:
-            replacements[attribute] = _non_negative_integer(values[key], key)
+        value = values[key]
+        match key:
+            case "stub-policy":
+                replacements[attribute] = _stub_policy(value)
+            case "skip-inline-suites":
+                replacements[attribute] = _bool(value, key)
+            case "max-depth" if value is None:
+                replacements[attribute] = None
+            case _:
+                replacements[attribute] = _non_negative_integer(value, key)
+            ####
         ####
     ####
     updated = replace(policy, **replacements)
