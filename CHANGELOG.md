@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.0.2 (planned)
+## 0.0.2
 
 ### CLI and editor support
 
@@ -28,13 +28,12 @@
   `process_markdown_file` return `ProcessingResult(changed, error)`. Import both types from `scope_markers.api`.
   Existing tuple unpacking, indexing and equality comparisons continue to work.
 
-## 0.0.1 (planned)
+## 0.0.1
 
-- Clarify early-final release expectations and repeatable Ruff composition.
-- Correct marker-style and development-tool documentation.
-- Add Python 3.15 to the Linux/Windows CI matrix, using oldest/newest lanes.
-- Remove redundant Flake8 tooling; retain Ruff lint and strict Pyright checks.
-- Avoid duplicate branch/PR runs and cancel superseded CI runs.
+- Documented how to preserve marker styles and run Ruff formatting before regenerating markers.
+- Added Python 3.15 to CI and tested the oldest and newest supported interpreters on Linux and Windows.
+- Consolidated linting on Ruff and retained strict Pyright checks.
+- Removed duplicate CI runs for pull requests and cancelled superseded runs.
 
 ## 0.0.1a0
 

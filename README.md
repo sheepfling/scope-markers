@@ -1017,11 +1017,13 @@ Run `python -m pre_commit run --all-files` in the activated development environm
 GitHub Actions runs the CI command on Python 3.11 and 3.15 on Linux and Windows. Pull requests and pushes to
 `main` run automatically. Other branches can use the manual workflow.
 
-Version `0.0.1` is an early final release, not a mature 1.x compatibility promise. Public
-API changes before 1.0 will be documented; pin the version if exact behavior matters.
+## Versioning
 
-Package versions are derived with `setuptools-scm`: a release tag such as `v0.0.1` becomes
-package version `0.0.1`, while untagged checkouts receive a PEP 440 development version.
+Scope Markers is in early development. Pin the version if exact behavior matters.
+The changelog records public API changes before 1.0.
+
+`setuptools-scm` derives the package version from Git. A clean checkout tagged `v0.0.2` builds version
+`0.0.2`. Untagged development commits receive a PEP 440 development version.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 

@@ -45,7 +45,7 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [tool.setuptools_scm]
-fallback_version = "0.0.1"
+fallback_version = "0.0.2"
 version_scheme = "no-guess-dev"
 
 [tool.pytest.ini_options]
