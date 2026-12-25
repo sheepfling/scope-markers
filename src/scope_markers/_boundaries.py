@@ -107,6 +107,7 @@ def scope_boundaries(
     *,
     policy: MarkerPolicy,
 ) -> list[ScopeBoundary]:
+    """Return policy-selected marker locations in candidate order, keeping each physical boundary once."""
     boundaries: list[ScopeBoundary] = []
     seen: set[PhysicalBoundaryIdentity] = set()
     candidates = boundary_candidates(tree, lines)
@@ -131,6 +132,7 @@ def ignored_candidate_identities(
     policy: MarkerPolicy,
     parents: Mapping[int, ast.AST],
 ) -> set[_CandidateIdentity]:
+    """Return identities of selected candidates suppressed by next-boundary or next-block directives."""
     directives = ignored_rows(lines)
     if not directives.next_boundary and not directives.next_block:
         return set()
@@ -177,6 +179,7 @@ def ignored_candidate_identities(
 
 
 def boundary_candidates(tree: ast.AST, lines: Sequence[str]) -> list[_BoundaryCandidate]:
+    """Return unfiltered boundaries grouped by compound statement, clause and match case, in that order."""
     parents = build_parent_map(tree)
     nodes = compound_nodes(tree, lines)
     clause_header_lines = find_clause_header_lines(lines)
@@ -341,6 +344,7 @@ def _candidate_facts(
     lines: Sequence[str],
     depth: int,
 ) -> frozenset[str]:
+    """Return the names of all policy predicates satisfied by this statement and its context."""
     facts: set[str] = set()
     ancestors = tuple(_ancestor_nodes(node, parents))
     if isinstance(parents.get(id(node)), ast.Module):
@@ -508,6 +512,7 @@ def _if_clause_candidates(
     headers: Mapping[str, Sequence[int]],
     inline_headers: Set[int],
 ) -> list[_BoundaryCandidate]:
+    """Return body boundaries for the if, elif and optional else arms in source order."""
     depth = _candidate_depth(node, parents) + 1
     facts = _candidate_facts(node, parents, lines, depth)
     candidates = [
@@ -563,6 +568,7 @@ def _loop_clause_candidates(
     headers: Mapping[str, Sequence[int]],
     inline_headers: Set[int],
 ) -> list[_BoundaryCandidate]:
+    """Return the loop body boundary followed by the optional else boundary."""
     depth = _candidate_depth(node, parents) + 1
     facts = _candidate_facts(node, parents, lines, depth)
     body_kind, else_kind = (
@@ -607,6 +613,7 @@ def _try_clause_candidates(
     headers: Mapping[str, Sequence[int]],
     inline_headers: Set[int],
 ) -> list[_BoundaryCandidate]:
+    """Return boundaries for the try body, handlers and optional else and finally suites in source order."""
     depth = _candidate_depth(node, parents) + 1
     facts = _candidate_facts(node, parents, lines, depth)
     candidates = [
@@ -674,6 +681,7 @@ def _clause_candidates(
     headers: Mapping[str, Sequence[int]],
     inline_headers: Set[int],
 ) -> list[_BoundaryCandidate]:
+    """Return clause boundaries in source order, or an empty list for statements without supported clauses."""
     match node:
         case ast.If():
             return _if_clause_candidates(node, lines, parents, headers, inline_headers)

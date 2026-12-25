@@ -117,6 +117,7 @@ def _has_python_ignore_directive(lines: Sequence[str]) -> bool:
 
 
 def _remove_fence_indentation(lines: Sequence[str], indentation: str) -> tuple[str, ...]:
+    """Return fence body lines in order, removing up to the fence indentation from each line."""
     if not indentation:
         return tuple(lines)
     ####
@@ -127,6 +128,7 @@ def _remove_fence_indentation(lines: Sequence[str], indentation: str) -> tuple[s
 def _restore_fence_indentation(
     lines: Sequence[str], original_lines: Sequence[str], indentation: str
 ) -> tuple[str, ...]:
+    """Return formatted lines in order, restoring the fence prefix when the original body used it."""
     if not indentation:
         return tuple(lines)
     ####

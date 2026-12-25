@@ -381,6 +381,7 @@ def is_stub_function(node: ast.stmt) -> bool:
 
 
 def compound_nodes(tree: ast.AST, lines: Sequence[str]) -> list[ast.stmt]:
+    """Return compound statements in AST walk order, grouping elif arms under their initial if."""
     parents = build_parent_map(tree)
     nodes: list[ast.stmt] = []
     for candidate in ast.walk(tree):

@@ -80,6 +80,7 @@ class BoundaryKind(StrEnum):
 
 
 def _empty_boundary_kind_set() -> frozenset[BoundaryKind]:
+    """Return an empty set of boundary kinds for selector extensions or exclusions."""
     return frozenset()
 ####
 
@@ -651,6 +652,7 @@ def _apply_settings(policy: MarkerPolicy, settings: Settings) -> MarkerPolicy:
 
 
 def _per_file_overrides(settings: Settings) -> tuple[PerFileOverride, ...]:
+    """Return per-file rules in configuration order, or an empty tuple when none are configured."""
     raw = settings.get("per-file")
     if raw is None:
         return ()
@@ -862,6 +864,7 @@ def _string(settings: Settings, key: str, default: str) -> str:
 
 
 def _string_array(settings: Settings, key: str) -> tuple[str, ...]:
+    """Return strings in configuration order, retaining duplicates, or an empty tuple for a missing key."""
     if key not in settings:
         return ()
     ####

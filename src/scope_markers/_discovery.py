@@ -139,6 +139,7 @@ def _walk_python_files(
     include_stubs: bool,
     include_markdown: bool,
 ) -> set[Path]:
+    """Return unique paths under the root that pass the file filters, recording traversal errors separately."""
     files: set[Path] = set()
 
     def on_error(error: OSError) -> None:

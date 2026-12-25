@@ -981,6 +981,8 @@ fences. It does not replace the surrounding toolchain.
 
 ## Development
 
+Follow the [Python engineering policy](AGENTS.md) when writing and reviewing structured returns.
+
 ```bash
 cd path/to/scope-markers
 uv sync --extra dev
