@@ -2,6 +2,7 @@
 
 ## 0.0.1 (planned)
 
+- Return `DiscoveryResult` and `ProcessingResult` named tuples from the file APIs, preserving tuple order.
 - Add explicit checks, file listing, stdin filtering, JSON reports and file statistics.
 - Reject abbreviated options, conflicting modes and extra inspection paths. Accept options between file paths.
 - Preflight discovery before writes. In fix mode, fail fast on errors while continuing past successful changes.

@@ -13,6 +13,8 @@ from scripts._project import ROOT, temporary_prefix
 
 _SMOKE = """
 from importlib.metadata import version
+from pathlib import Path
+from scope_markers.api import DiscoveryResult, ProcessingResult, discover_python_files, process_file
 from scope_markers.api import __version__, format_source, strip_markers, format_markdown_source
 assert __version__ == version("scope-markers")
 source = "def example():\\n    return 1\\n"
@@ -20,6 +22,11 @@ formatted = format_source(source)
 assert "####" in formatted
 assert format_source(formatted) == formatted
 assert strip_markers(formatted) == source
+path = Path("example.py")
+path.write_text(source, encoding="utf-8")
+assert discover_python_files([path]) == DiscoveryResult([path], [])
+result = process_file(path, fix=False)
+assert isinstance(result, ProcessingResult) and result.changed and result.error is None
 assert "####" in format_markdown_source("```python\\n" + source + "```\\n")
 """
 

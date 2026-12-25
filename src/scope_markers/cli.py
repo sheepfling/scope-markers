@@ -7,6 +7,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
+from typing import NamedTuple
 
 from ._arguments import build_parser, validate_options
 from ._diff import render_diff, write_diff
@@ -41,16 +42,23 @@ from .api import (
 )
 
 
-def _resolved_policy(
-    args: argparse.Namespace, path: Path
-) -> tuple[MarkerPolicy, Path | None, tuple[PerFileOverride, ...]]:
+class ResolvedSettings(NamedTuple):
+    """Effective CLI policy with its configuration source and matching overrides."""
+
+    policy: MarkerPolicy
+    config: Path | None
+    overrides: tuple[PerFileOverride, ...]
+####
+
+
+def _resolved_policy(args: argparse.Namespace, path: Path) -> ResolvedSettings:
     config = args.config
     if config is None and not bool(args.isolated):
         config = find_config(path)
     ####
-    policy, matched = resolve_with_overrides(config, path)
+    resolution = resolve_with_overrides(config, path)
     effective = policy_with_cli_overrides(
-        policy,
+        resolution.policy,
         preset=args.preset,
         select=tuple(args.select),
         extend_select=tuple(args.extend_select),
@@ -64,12 +72,12 @@ def _resolved_policy(
         max_depth=args.max_depth,
         mark_stubs=args.mark_stubs,
     )
-    return effective, config, matched
+    return ResolvedSettings(policy=effective, config=config, overrides=resolution.overrides)
 ####
 
 
 def _explain(args: argparse.Namespace, path: Path, policy: MarkerPolicy) -> None:
-    source, _ = read_source(path)
+    source = read_source(path).source
     opted_out = has_file_scope_opt_out(physical_lines(source))
     decisions = explain_source(
         source, filename=str(path), mark_stubs=args.mark_stubs, indent_width=args.indent_width, policy=policy
@@ -101,11 +109,11 @@ def _report_policy(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     ####
     path: Path = args.show_settings or args.explain
     try:
-        policy, config, matched = _resolved_policy(args, path)
+        settings = _resolved_policy(args, path)
         if args.show_settings is not None:
-            show_settings(path, config, policy, matched, as_json=as_json)
+            show_settings(path, settings.config, settings.policy, settings.overrides, as_json=as_json)
         else:
-            _explain(args, path, policy)
+            _explain(args, path, settings.policy)
         ####
     except FILE_PROCESSING_ERRORS as error:
         message = format_error(path, error)
@@ -127,7 +135,7 @@ def _preflight(args: argparse.Namespace, paths: Sequence[Path], report: FileRepo
     seen: set[str] = set()
     for path in paths:
         try:
-            policies[path] = _resolved_policy(args, path)[0]
+            policies[path] = _resolved_policy(args, path).policy
         except PolicyError as error:
             if str(error) not in seen:
                 report.errors.append(format_error(path, error))
@@ -145,7 +153,8 @@ def _preflight(args: argparse.Namespace, paths: Sequence[Path], report: FileRepo
 def _inspect(args: argparse.Namespace, path: Path, policy: MarkerPolicy | None, *, stdin: bool) -> FileInspection:
     markdown = args.markdown and path.suffix.casefold() in MARKDOWN_SUFFIXES
     if stdin:
-        source, encoding = decode_source(sys.stdin.buffer.read())
+        decoded = decode_source(sys.stdin.buffer.read())
+        source = decoded.source
         if markdown:
             formatted = format_markdown_source(
                 source,
@@ -162,7 +171,7 @@ def _inspect(args: argparse.Namespace, path: Path, policy: MarkerPolicy | None, 
                 source, filename=str(path), mark_stubs=args.mark_stubs, indent_width=args.indent_width, policy=policy
             )
         ####
-        return FileInspection(path, source, formatted, encoding)
+        return FileInspection(path, source, formatted, decoded.encoding)
     ####
     if markdown:
         return inspect_markdown_file(
@@ -237,7 +246,7 @@ def _run_files(args: argparse.Namespace) -> int:
         paths = [args.stdin_filename or Path("stdin.md" if args.markdown else "stdin.py")]
         report = FileReport(paths, [])
     else:
-        files, errors = discover_python_files(
+        discovery = discover_python_files(
             paths,
             include_patterns=tuple(args.include),
             exclude_patterns=tuple(args.exclude),
@@ -245,7 +254,7 @@ def _run_files(args: argparse.Namespace) -> int:
             include_stubs=args.mark_stubs,
             include_markdown=args.markdown,
         )
-        report = FileReport(files, errors)
+        report = FileReport(discovery.files, discovery.errors)
     ####
 
     as_json = args.output_format == "json"

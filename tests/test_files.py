@@ -536,10 +536,12 @@ def test_programmatic_api_surface_is_complete_and_usable(tmp_path: Path) -> None
     assert api.__all__ == (
         "BoundaryExplanation",
         "BoundaryKind",
+        "DiscoveryResult",
         "FileInspection",
         "MarkerPolicy",
         "PolicyDecision",
         "PolicyError",
+        "ProcessingResult",
         "ScopeBoundary",
         "ScopeMarkersError",
         "__version__",
@@ -595,4 +597,49 @@ def test_programmatic_api_surface_is_complete_and_usable(tmp_path: Path) -> None
 
     boundary = api.ScopeBoundary(0, "", 0, 1)
     assert boundary.line_number == 1
+####
+
+
+def test_discovery_result_preserves_tuple_contract_with_partial_errors(tmp_path: Path) -> None:
+    source = tmp_path / "example.py"
+    source.touch()
+    missing = tmp_path / "missing.py"
+    result = api.discover_python_files([source, missing])
+    files, errors = result
+
+    assert type(result) is api.DiscoveryResult
+    assert result.files is files is result[0]
+    assert result.errors is errors is result[1]
+    assert result == ([source], [f"{missing}: path does not exist"])
+####
+
+
+@pytest.mark.parametrize(
+    ("operation", "name", "contents"),
+    [
+        (api.process_file, "example.py", "if ok: run()\n"),
+        (api.strip_file, "marked.py", "if ok: run()\n####\n"),
+        (api.process_markdown_file, "example.md", "```python\nif ok: run()\n```\n"),
+    ],
+)
+def test_processing_result_preserves_tuple_contract(
+    tmp_path: Path, operation: Callable[..., api.ProcessingResult], name: str, contents: str
+) -> None:
+    path = tmp_path / name
+    failure = operation(path, fix=True)
+    assert type(failure) is api.ProcessingResult
+    assert failure.error is not None and name in failure.error
+    assert failure == (False, failure.error)
+
+    path.write_text(contents, encoding="utf-8")
+    result = operation(path, fix=False)
+    changed, error = result
+    assert type(result) is api.ProcessingResult
+    assert result.changed is changed is result[0] is True
+    assert result.error is error is result[1] is None
+    assert result == (True, None)
+    assert operation(path, fix=True) == result
+    clean = operation(path, fix=False)
+    assert type(clean) is api.ProcessingResult
+    assert clean == (False, None)
 ####

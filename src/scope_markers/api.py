@@ -35,15 +35,17 @@ from ._policy import (
     statements_policy,
 )
 from ._syntax import strip_markers
-from ._types import BoundaryExplanation, FileInspection, ScopeBoundary
+from ._types import BoundaryExplanation, DiscoveryResult, FileInspection, ProcessingResult, ScopeBoundary
 
 __all__ = (
     "BoundaryExplanation",
     "BoundaryKind",
+    "DiscoveryResult",
     "FileInspection",
     "MarkerPolicy",
     "PolicyDecision",
     "PolicyError",
+    "ProcessingResult",
     "ScopeBoundary",
     "ScopeMarkersError",
     "__version__",

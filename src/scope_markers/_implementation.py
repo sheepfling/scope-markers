@@ -8,6 +8,7 @@ from dataclasses import replace
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as package_version
 from pathlib import Path
+from typing import NamedTuple
 
 from ._boundaries import (
     PhysicalBoundaryIdentity,
@@ -33,12 +34,24 @@ from ._syntax import (
     strip_markers,
     without_markers,
 )
-from ._types import BoundaryExplanation, FileInspection, ScopeBoundary
+from ._types import BoundaryExplanation, FileInspection, ProcessingResult, ScopeBoundary
 
 try:
     __version__ = package_version("scope-markers")
 except PackageNotFoundError:
     __version__ = "0+unknown"
+####
+
+
+class PreparedSource(NamedTuple):
+    """Normalized input and the parsed, marker-free representation used for analysis."""
+
+    source: str
+    clean_source: str
+    tree: ast.AST
+    lines: list[str]
+    marker: str
+    policy: MarkerPolicy
 ####
 
 
@@ -54,16 +67,17 @@ def format_source(
     if has_file_scope_opt_out(physical_lines(source)):
         return source
     ####
-    source, clean_source, tree, lines, marker, effective_policy = _prepare_source(
+    prepared = _prepare_source(
         source,
         filename=filename,
         mark_stubs=mark_stubs,
         indent_width=indent_width,
         policy=policy,
     )
-    default_newline = choose_newline(clean_source or source)
+    lines = prepared.lines
+    default_newline = choose_newline(prepared.clean_source or prepared.source)
     insertions: dict[int, list[ScopeBoundary]] = {}
-    for boundary in scope_boundaries(tree, lines, policy=effective_policy):
+    for boundary in scope_boundaries(prepared.tree, lines, policy=prepared.policy):
         insertions.setdefault(boundary.index, []).append(boundary)
     ####
     for index in sorted(insertions, reverse=True):
@@ -76,12 +90,12 @@ def format_source(
             key=lambda candidate: (candidate.indentation_width, candidate.line_number),
             reverse=True,
         )
-        markers = [f"{boundary.indentation}{marker}{newline}" for boundary in ordered]
+        markers = [f"{boundary.indentation}{prepared.marker}{newline}" for boundary in ordered]
         lines[index:index] = markers
     ####
     formatted = "".join(lines)
     formatted_tree = ast.parse(formatted, filename=filename)
-    if not ast_equivalent(formatted_tree, tree):
+    if not ast_equivalent(formatted_tree, prepared.tree):
         raise ScopeMarkersError("scope-marker formatting changed the Python AST")
     ####
     return formatted
@@ -100,7 +114,7 @@ def explain_source(
     if has_file_scope_opt_out(physical_lines(source)):
         return ()
     ####
-    _, _, tree, lines, _, effective_policy = _prepare_source(
+    prepared = _prepare_source(
         source,
         filename=filename,
         mark_stubs=mark_stubs,
@@ -109,10 +123,10 @@ def explain_source(
     )
     explanations: list[BoundaryExplanation] = []
     selected: dict[PhysicalBoundaryIdentity, BoundaryKind] = {}
-    candidates = boundary_candidates(tree, lines)
-    ignored = ignored_candidate_identities(candidates, lines, effective_policy, build_parent_map(tree))
+    candidates = boundary_candidates(prepared.tree, prepared.lines)
+    ignored = ignored_candidate_identities(candidates, prepared.lines, prepared.policy, build_parent_map(prepared.tree))
     for candidate in candidates:
-        decision = decide_candidate(candidate, effective_policy)
+        decision = decide_candidate(candidate, prepared.policy)
         physical_identity = identify_boundary(candidate)
         if identify_candidate(candidate) in ignored:
             decision = PolicyDecision(False, "ignored by source directive")
@@ -145,7 +159,7 @@ def _prepare_source(
     mark_stubs: bool,
     indent_width: int | None,
     policy: MarkerPolicy | None,
-) -> tuple[str, str, ast.AST, list[str], str, MarkerPolicy]:
+) -> PreparedSource:
     if indent_width is not None:
         source = reindent_source(source, indent_width)
     ####
@@ -157,7 +171,9 @@ def _prepare_source(
     if mark_stubs and policy is not None and policy.stub_policy == "skip":
         effective_policy = replace(policy, stub_policy="mark")
     ####
-    return source, clean_source, tree, lines, marker, effective_policy
+    return PreparedSource(
+        source=source, clean_source=clean_source, tree=tree, lines=lines, marker=marker, policy=effective_policy
+    )
 ####
 
 
@@ -169,15 +185,15 @@ def inspect_file(
     policy: MarkerPolicy | None = None,
 ) -> FileInspection:
     """Read and canonicalize one Python file without modifying it."""
-    source, encoding = read_source(path)
+    decoded = read_source(path)
     formatted = format_source(
-        source,
+        decoded.source,
         filename=str(path),
         mark_stubs=mark_stubs,
         indent_width=indent_width,
         policy=policy,
     )
-    return FileInspection(path=path, source=source, formatted=formatted, encoding=encoding)
+    return FileInspection(path=path, source=decoded.source, formatted=formatted, encoding=decoded.encoding)
 ####
 
 
@@ -189,9 +205,9 @@ def explain_file(
     policy: MarkerPolicy | None = None,
 ) -> tuple[BoundaryExplanation, ...]:
     """Read one Python file and explain every marker-boundary decision."""
-    source, _ = read_source(path)
+    decoded = read_source(path)
     return explain_source(
-        source,
+        decoded.source,
         filename=str(path),
         mark_stubs=mark_stubs,
         indent_width=indent_width,
@@ -202,12 +218,12 @@ def explain_file(
 
 def inspect_stripped_file(path: Path) -> FileInspection:
     """Read one file and prepare an inspection that removes scope markers."""
-    source, encoding = read_source(path)
+    decoded = read_source(path)
     return FileInspection(
         path=path,
-        source=source,
-        formatted=strip_markers(source),
-        encoding=encoding,
+        source=decoded.source,
+        formatted=strip_markers(decoded.source),
+        encoding=decoded.encoding,
     )
 ####
 
@@ -219,8 +235,8 @@ def process_file(
     mark_stubs: bool = False,
     indent_width: int | None = None,
     policy: MarkerPolicy | None = None,
-) -> tuple[bool, str | None]:
-    """Check or fix one file and return ``(changed, error)``."""
+) -> ProcessingResult:
+    """Check or fix one file and return a ``ProcessingResult`` with ``changed`` and ``error``."""
     try:
         inspection = inspect_file(
             path,
@@ -232,21 +248,21 @@ def process_file(
             write_atomic(path, inspection.formatted.encode(inspection.encoding))
         ####
     except FILE_PROCESSING_ERRORS as error:
-        return False, format_error(path, error)
+        return ProcessingResult(changed=False, error=format_error(path, error))
     ####
-    return inspection.changed, None
+    return ProcessingResult(changed=inspection.changed, error=None)
 ####
 
 
-def strip_file(path: Path, *, fix: bool) -> tuple[bool, str | None]:
-    """Check or strip standalone scope markers from one file."""
+def strip_file(path: Path, *, fix: bool) -> ProcessingResult:
+    """Check or strip standalone markers and return a ``ProcessingResult``."""
     try:
         inspection = inspect_stripped_file(path)
         if inspection.changed and fix:
             write_atomic(path, inspection.formatted.encode(inspection.encoding))
         ####
     except FILE_PROCESSING_ERRORS as error:
-        return False, format_error(path, error)
+        return ProcessingResult(changed=False, error=format_error(path, error))
     ####
-    return inspection.changed, None
+    return ProcessingResult(changed=inspection.changed, error=None)
 ####

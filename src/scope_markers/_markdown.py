@@ -6,13 +6,14 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 from ._errors import FILE_PROCESSING_ERRORS, format_error
 from ._implementation import format_source
 from ._policy import MarkerPolicy
 from ._source import physical_lines, read_source, write_atomic
 from ._syntax import strip_markers
-from ._types import FileInspection
+from ._types import FileInspection, ProcessingResult
 
 PYTHON_FENCE_LANGUAGES = frozenset({"py", "python", "python3"})
 _FENCE_PATTERN = re.compile(r"^( {0,3})([`~]{3,})(.*)$")
@@ -34,7 +35,16 @@ class _FenceBlock:
 ####
 
 
-def _fence_parts(line: str) -> tuple[str, str, str] | None:
+class FenceParts(NamedTuple):
+    """The indentation, delimiter and info string of an opening fence."""
+
+    indentation: str
+    fence: str
+    info: str
+####
+
+
+def _fence_parts(line: str) -> FenceParts | None:
     body = line.rstrip("\r\n")
     match = _FENCE_PATTERN.match(body)
     if match is None:
@@ -44,7 +54,7 @@ def _fence_parts(line: str) -> tuple[str, str, str] | None:
     if len(set(fence)) != 1 or (fence[0] == "`" and "`" in match.group(3)):
         return None
     ####
-    return match.group(1), fence, match.group(3).strip()
+    return FenceParts(indentation=match.group(1), fence=fence, info=match.group(3).strip())
 ####
 
 
@@ -72,9 +82,8 @@ def _fence_blocks(lines: Sequence[str]) -> tuple[_FenceBlock, ...]:
             index += 1
             continue
         ####
-        indentation, fence, info = parts
         closing_index = index + 1
-        while closing_index < len(lines) and not _is_fence_closing(lines[closing_index], fence):
+        while closing_index < len(lines) and not _is_fence_closing(lines[closing_index], parts.fence):
             closing_index += 1
         ####
         if closing_index >= len(lines):
@@ -84,9 +93,9 @@ def _fence_blocks(lines: Sequence[str]) -> tuple[_FenceBlock, ...]:
             _FenceBlock(
                 opening_index=index,
                 closing_index=closing_index,
-                indentation=indentation,
-                fence=fence,
-                info=info,
+                indentation=parts.indentation,
+                fence=parts.fence,
+                info=parts.info,
             )
         )
         index = closing_index + 1
@@ -188,16 +197,16 @@ def inspect_markdown_file(
     policy: MarkerPolicy | None = None,
 ) -> FileInspection:
     """Read and canonicalize Python fences in one Markdown file."""
-    source, encoding = read_source(path)
+    decoded = read_source(path)
     formatted = format_markdown_source(
-        source,
+        decoded.source,
         filename=str(path),
         mark_stubs=mark_stubs,
         indent_width=indent_width,
         strip=strip,
         policy=policy,
     )
-    return FileInspection(path=path, source=source, formatted=formatted, encoding=encoding)
+    return FileInspection(path=path, source=decoded.source, formatted=formatted, encoding=decoded.encoding)
 ####
 
 
@@ -209,8 +218,8 @@ def process_markdown_file(
     indent_width: int | None = None,
     strip: bool = False,
     policy: MarkerPolicy | None = None,
-) -> tuple[bool, str | None]:
-    """Check or fix one Markdown file and return ``(changed, error)``."""
+) -> ProcessingResult:
+    """Check or fix one Markdown file and return a ``ProcessingResult`` with ``changed`` and ``error``."""
     try:
         inspection = inspect_markdown_file(
             path,
@@ -223,7 +232,7 @@ def process_markdown_file(
             write_atomic(path, inspection.formatted.encode(inspection.encoding))
         ####
     except FILE_PROCESSING_ERRORS as error:
-        return False, format_error(path, error)
+        return ProcessingResult(changed=False, error=format_error(path, error))
     ####
-    return inspection.changed, None
+    return ProcessingResult(changed=inspection.changed, error=None)
 ####

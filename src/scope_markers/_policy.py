@@ -11,7 +11,7 @@ from enum import StrEnum
 from fnmatch import fnmatchcase
 from pathlib import Path
 from types import MappingProxyType
-from typing import Final, TypeVar, cast
+from typing import Final, NamedTuple, TypeVar, cast
 
 from ._paths import display_path
 from ._toml_location import setting_location
@@ -547,11 +547,19 @@ def load_policy(config: Path | None) -> MarkerPolicy:
 
 def resolve_policy(config: Path | None, path: Path) -> MarkerPolicy:
     """Resolve one configuration's ordered per-file overrides for ``path``."""
-    return resolve_with_overrides(config, path)[0]
+    return resolve_with_overrides(config, path).policy
 ####
 
 
-def resolve_with_overrides(config: Path | None, path: Path) -> tuple[MarkerPolicy, tuple[PerFileOverride, ...]]:
+class PolicyResolution(NamedTuple):
+    """Policy after applying the matching overrides in declaration order."""
+
+    policy: MarkerPolicy
+    overrides: tuple[PerFileOverride, ...]
+####
+
+
+def resolve_with_overrides(config: Path | None, path: Path) -> PolicyResolution:
     """Return the policy and matching overrides in declaration order."""
     configuration = _load_configuration(config)
     matched: list[PerFileOverride] = []
@@ -571,7 +579,7 @@ def resolve_with_overrides(config: Path | None, path: Path) -> tuple[MarkerPolic
             ####
         ####
     ####
-    return policy, tuple(matched)
+    return PolicyResolution(policy=policy, overrides=tuple(matched))
 ####
 
 

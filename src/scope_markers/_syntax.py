@@ -8,7 +8,7 @@ import sys
 import tokenize
 from bisect import bisect_right
 from collections.abc import Iterable, Iterator, Mapping, Sequence, Set
-from typing import Final, cast
+from typing import Final, NamedTuple, cast
 
 from ._errors import ScopeMarkersError
 from ._source import physical_lines
@@ -53,7 +53,15 @@ def has_file_scope_opt_out(lines: Sequence[str]) -> bool:
 ####
 
 
-def ignored_rows(lines: Sequence[str]) -> tuple[frozenset[int], frozenset[int]]:
+class IgnoredRows(NamedTuple):
+    """Directive line numbers grouped by the scope of suppression."""
+
+    next_boundary: frozenset[int]
+    next_block: frozenset[int]
+####
+
+
+def ignored_rows(lines: Sequence[str]) -> IgnoredRows:
     """Find single-boundary and recursive directives after the file opt-out check."""
     ignore_next_rows: set[int] = set()
     ignore_next_block_rows: set[int] = set()
@@ -76,9 +84,9 @@ def ignored_rows(lines: Sequence[str]) -> tuple[frozenset[int], frozenset[int]]:
             ignore_next_block_rows.add(row)
         ####
     ####
-    return (
-        frozenset(ignore_next_rows),
-        frozenset(ignore_next_block_rows),
+    return IgnoredRows(
+        next_boundary=frozenset(ignore_next_rows),
+        next_block=frozenset(ignore_next_block_rows),
     )
 ####
 

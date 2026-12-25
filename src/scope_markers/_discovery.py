@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Final
 
 from ._paths import display_path
+from ._types import DiscoveryResult
 
 MARKDOWN_SUFFIXES: Final = frozenset({".md", ".markdown"})
 # These are generated, cached, or environment-managed trees that should not
@@ -214,8 +215,8 @@ def discover_python_files(
     use_default_excludes: bool = True,
     include_stubs: bool = False,
     include_markdown: bool = False,
-) -> tuple[list[Path], list[str]]:
-    """Resolve source files, optionally including stubs and Markdown documents."""
+) -> DiscoveryResult:
+    """Return a ``DiscoveryResult`` with sorted files and any discovery errors."""
     files: dict[Path, Path] = {}
     errors: list[str] = []
     includes = tuple(include_patterns)
@@ -264,7 +265,7 @@ def discover_python_files(
             errors.append(f"{display_path(path)}: {error}")
         ####
     ####
-    return sorted(files.values()), errors
+    return DiscoveryResult(files=sorted(files.values()), errors=errors)
 ####
 
 
@@ -278,7 +279,7 @@ def python_files(
     include_markdown: bool = False,
 ) -> list[Path]:
     """Discover source files without returning traversal diagnostics."""
-    files, _ = discover_python_files(
+    result = discover_python_files(
         paths,
         include_patterns=include_patterns,
         exclude_patterns=exclude_patterns,
@@ -286,5 +287,5 @@ def python_files(
         include_stubs=include_stubs,
         include_markdown=include_markdown,
     )
-    return files
+    return result.files
 ####

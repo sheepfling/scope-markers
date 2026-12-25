@@ -840,8 +840,33 @@ from scope_markers.api import format_markdown_source
 formatted_markdown = format_markdown_source(markdown_text)
 ```
 
-File-oriented APIs include `inspect_file`, `process_file`, `strip_markers`, `strip_file`,
-and `discover_python_files` for callers that need inspection, discovery, or atomic writes.
+Use `inspect_file` to compare source and formatted text without writing. For batch checks, two
+named tuples are available from `scope_markers.api`.
+
+- `discover_python_files` returns `DiscoveryResult(files, errors)`. Both fields are lists.
+  Discovery can return usable files alongside errors.
+- `process_file`, `strip_file` and `process_markdown_file` return `ProcessingResult(changed, error)`.
+  On success, `changed` means a rewrite was needed with `fix=False` or performed with `fix=True`.
+  On failure, `changed` is false and `error` contains the diagnostic.
+
+```python
+from pathlib import Path
+
+from scope_markers.api import discover_python_files, process_file
+
+discovery = discover_python_files([Path("src")])
+for message in discovery.errors:
+    print(message)
+for path in discovery.files:
+    result = process_file(path, fix=False)
+    if result.error is not None:
+        print(result.error)
+    elif result.changed:
+        print(f"Needs markers in {path}")
+```
+
+Existing tuple unpacking, indexing and comparisons still work. For example,
+`changed, error = process_file(path, fix=False)` keeps the original field order.
 
 ## Boundary semantics
 

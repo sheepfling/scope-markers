@@ -130,8 +130,8 @@ def ignored_candidate_identities(
     policy: MarkerPolicy,
     parents: Mapping[int, ast.AST],
 ) -> set[_CandidateIdentity]:
-    ignore_next_rows, ignore_next_block_rows = ignored_rows(lines)
-    if not ignore_next_rows and not ignore_next_block_rows:
+    directives = ignored_rows(lines)
+    if not directives.next_boundary and not directives.next_block:
         return set()
     ####
     selected = sorted(
@@ -139,13 +139,13 @@ def ignored_candidate_identities(
         key=_directive_candidate_sort_key,
     )
     ignored: set[_CandidateIdentity] = set()
-    for row in sorted(ignore_next_rows):
+    for row in sorted(directives.next_boundary):
         target = _next_directive_candidate(selected, row)
         if target is not None:
             ignored.add(identify_candidate(target))
         ####
     ####
-    for row in sorted(ignore_next_block_rows):
+    for row in sorted(directives.next_block):
         target = _next_directive_candidate(selected, row)
         if target is None:
             continue
