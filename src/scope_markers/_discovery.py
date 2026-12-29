@@ -138,7 +138,16 @@ def _is_regular_discovered_file(path: Path) -> bool:
 def _walk_directories(
     root: Path, *, respect_ignores: bool, on_error: Callable[[OSError], None]
 ) -> Iterator[IgnoreWalkEntry]:
-    """Yield top-down rows in the caller's path spelling, sharing the mutable directory list for pruning."""
+    """Walk top-down, yielding one IgnoreWalkEntry per directory.
+
+    Each entry has three fields in unpacking order.
+
+    1. ``directory`` is the current path using the caller's spelling of ``root``.
+    2. ``dir_names`` lists immediate child directory basenames. Remove names in place
+       before advancing the iterator to skip those subtrees.
+    3. ``file_names`` lists file basenames in this directory before source filtering.
+       Join each name to ``directory`` to obtain its path.
+    """
     if not respect_ignores:
         for directory, names, files in os.walk(root, followlinks=False, onerror=on_error):
             yield IgnoreWalkEntry(Path(directory), names, files)
