@@ -22,9 +22,14 @@ formatted = format_source(source)
 assert "####" in formatted
 assert format_source(formatted) == formatted
 assert strip_markers(formatted) == source
-path = Path("example.py")
+root = Path("sample")
+root.mkdir()
+path = root / "example.py"
 path.write_text(source, encoding="utf-8")
 assert discover_python_files([path]) == DiscoveryResult([path], [])
+(root / ".gitignore").write_text("example.py\\n", encoding="utf-8")
+assert discover_python_files([root]) == DiscoveryResult([], [])
+assert discover_python_files([root], respect_ignores=False) == DiscoveryResult([path], [])
 result = process_file(path, fix=False)
 assert isinstance(result, ProcessingResult) and result.changed and result.error is None
 assert "####" in format_markdown_source("```python\\n" + source + "```\\n")
@@ -55,7 +60,7 @@ def main() -> int:
         python = environment / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
         (wheel,) = Path(output).glob("*.whl")
         installed = subprocess.run(
-            [str(python), "-I", "-m", "pip", "install", "--no-index", "--no-deps", str(wheel)],
+            [str(python), "-I", "-m", "pip", "install", str(wheel)],
             cwd=output,
             check=False,
         ).returncode

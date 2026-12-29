@@ -255,6 +255,7 @@ def _run_files(args: argparse.Namespace) -> int:
             include_patterns=tuple(args.include),
             exclude_patterns=tuple(args.exclude),
             use_default_excludes=not args.no_default_excludes,
+            respect_ignores=not args.no_ignore,
             include_stubs=args.mark_stubs,
             include_markdown=args.markdown,
         )

@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable, MutableMapping, MutableSequence
+from collections.abc import Callable, Iterable, Iterator, MutableMapping, MutableSequence
 from fnmatch import fnmatch
 from pathlib import Path
 from typing import Final
+
+from ignore_walk import IgnoreError, IgnoreWalkEntry, IgnoreWalker
+from ignore_walk.discovery import WorkspaceDiscoveryError
+from ignore_walk.git import GitPortablePolicy
+from ignore_walk.selection import discover_policy
 
 from ._paths import display_path
 from ._types import DiscoveryResult
@@ -130,6 +135,44 @@ def _is_regular_discovered_file(path: Path) -> bool:
 ####
 
 
+def _walk_directories(
+    root: Path, *, respect_ignores: bool, on_error: Callable[[OSError], None]
+) -> Iterator[IgnoreWalkEntry]:
+    """Walk top-down, yielding one IgnoreWalkEntry per directory.
+
+    Each entry has three fields in unpacking order.
+
+    1. ``directory`` is the current path using the caller's spelling of ``root``.
+    2. ``dir_names`` lists immediate child directory basenames. Remove names in place
+       before advancing the iterator to skip those subtrees.
+    3. ``file_names`` lists file basenames in this directory before source filtering.
+       Join each name to ``directory`` to obtain its path.
+    """
+    if not respect_ignores:
+        for directory, names, files in os.walk(root, followlinks=False, onerror=on_error):
+            yield IgnoreWalkEntry(Path(directory), names, files)
+        ####
+        return
+    ####
+
+    resolved = root.resolve()
+    try:
+        policy = discover_policy(resolved).policy
+    except WorkspaceDiscoveryError as error:
+        if error.candidates:
+            schemes = ", ".join(candidate.scheme for candidate in error.candidates)
+            raise IgnoreError(f"Ambiguous workspace ({schemes}). Use --no-ignore to bypass detection.") from error
+        ####
+        # Outside a workspace, honor local .gitignore files without importing user-wide Git settings.
+        policy = GitPortablePolicy(resolved, environment={})
+    ####
+
+    for directory, names, files in IgnoreWalker(policy).walk(top=resolved, onerror=on_error):
+        yield IgnoreWalkEntry(root / directory.relative_to(resolved), names, files)
+    ####
+####
+
+
 def _walk_python_files(
     root: Path,
     errors: MutableSequence[str],
@@ -138,6 +181,7 @@ def _walk_python_files(
     use_default_excludes: bool,
     include_stubs: bool,
     include_markdown: bool,
+    respect_ignores: bool,
 ) -> set[Path]:
     """Return unique paths under the root that pass the file filters, recording traversal errors separately."""
     files: set[Path] = set()
@@ -146,8 +190,7 @@ def _walk_python_files(
         errors.append(f"{display_path(root)}: {error}")
     ####
 
-    for directory, names, filenames in os.walk(root, followlinks=False, onerror=on_error):
-        current = Path(directory)
+    for current, names, filenames in _walk_directories(root, respect_ignores=respect_ignores, on_error=on_error):
         kept_directories: list[str] = []
         for name in sorted(names):
             child = current / name
@@ -216,8 +259,13 @@ def discover_python_files(
     use_default_excludes: bool = True,
     include_stubs: bool = False,
     include_markdown: bool = False,
+    respect_ignores: bool = True,
 ) -> DiscoveryResult:
-    """Return a ``DiscoveryResult`` with sorted files and any discovery errors."""
+    """Return sorted, unique files and any discovery errors.
+
+    Recursive scans respect VCS ignores by default. Set ``respect_ignores=False`` to skip
+    workspace detection and ignore rules. Explicit files bypass recursive exclusions.
+    """
     files: dict[Path, Path] = {}
     errors: list[str] = []
     includes = tuple(include_patterns)
@@ -256,12 +304,15 @@ def discover_python_files(
                     use_default_excludes,
                     include_stubs,
                     include_markdown,
+                    respect_ignores,
                 ):
                     _remember_file(files, discovered)
                 ####
                 continue
             ####
             errors.append(f"{display_path(path)}: path does not exist")
+        except (IgnoreError, ValueError) as error:
+            errors.append(f"{display_path(path)}: ignore discovery failed: {error}")
         except OSError as error:
             errors.append(f"{display_path(path)}: {error}")
         ####
@@ -278,8 +329,9 @@ def python_files(
     use_default_excludes: bool = True,
     include_stubs: bool = False,
     include_markdown: bool = False,
+    respect_ignores: bool = True,
 ) -> list[Path]:
-    """Discover source files without returning traversal diagnostics."""
+    """Return sorted, unique files using the same ignore rules as discover_python_files, discarding errors."""
     result = discover_python_files(
         paths,
         include_patterns=include_patterns,
@@ -287,6 +339,7 @@ def python_files(
         use_default_excludes=use_default_excludes,
         include_stubs=include_stubs,
         include_markdown=include_markdown,
+        respect_ignores=respect_ignores,
     )
     return result.files
 ####

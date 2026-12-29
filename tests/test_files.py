@@ -123,10 +123,13 @@ def test_legacy_python_files_api_deduplicates_and_sorts(tmp_path: Path) -> None:
 ####
 
 
-def test_discovery_deduplicates_relative_and_absolute_root_spellings(tmp_path: Path) -> None:
+def test_discovery_deduplicates_relative_and_absolute_root_spellings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     source = tmp_path / "module.py"
     source.write_text("pass\n", encoding="utf-8")
-    relative_root = tmp_path.relative_to(Path.cwd())
+    monkeypatch.chdir(tmp_path.parent)
+    relative_root = Path(tmp_path.name)
 
     files, errors = scope_markers.discover_python_files([relative_root, tmp_path])
 
@@ -136,12 +139,14 @@ def test_discovery_deduplicates_relative_and_absolute_root_spellings(tmp_path: P
 
 
 def test_cli_does_not_emit_duplicate_diff_for_equivalent_roots(
+    monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     source = tmp_path / "module.py"
     source.write_text("def example():\n    pass\n", encoding="utf-8")
-    relative_root = tmp_path.relative_to(Path.cwd())
+    monkeypatch.chdir(tmp_path.parent)
+    relative_root = Path(tmp_path.name)
 
     assert cli.main(["--diff", str(relative_root), str(tmp_path)]) == 1
     output = capsys.readouterr().out
