@@ -37,6 +37,7 @@ def _pipe(*args: str, source: bytes = b"if ok: run()\n") -> subprocess.Completed
         ["--output-format", "json", "-"],
         ["--stdin-filename", "x.py"],
         ["-", "x.py"],
+        ["--no-ignore", "-"],
         ["--stdin-filename", "x.md", "-"],
         ["--list-files", "-"],
         ["--list-selectors", "--preset", "all"],

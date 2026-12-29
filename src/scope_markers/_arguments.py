@@ -224,9 +224,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="stop at the first error or, in check/diff mode, the first change",
     )
     parser.add_argument(
+        "--no-ignore",
+        action="store_true",
+        help="skip VCS ignore rules and client discovery (built-in exclusions and --exclude still apply)",
+    )
+    parser.add_argument(
         "--no-default-excludes",
         action="store_true",
-        help="scan directories normally pruned, such as .git and .venv (explicit --exclude patterns still apply)",
+        help="disable built-in directory exclusions such as .venv (ignore rules and --exclude still apply)",
     )
     parser.add_argument(
         "--include",
@@ -267,7 +272,7 @@ def validate_options(parser: argparse.ArgumentParser, args: argparse.Namespace) 
     if args.stdin_filename is not None and not stdin:
         parser.error("--stdin-filename requires -")
     ####
-    discovery = args.include or args.exclude or args.no_default_excludes
+    discovery = args.include or args.exclude or args.no_default_excludes or args.no_ignore
     if (
         stdin
         and args.stdin_filename is not None

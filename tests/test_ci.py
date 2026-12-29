@@ -229,10 +229,11 @@ def test_black_source_copy_skips_non_regular_entries(tmp_path: Path, monkeypatch
     ####
 
     destination = tmp_path / "destination"
+    monkeypatch.setattr(check_black, "ROOT", tmp_path)
     monkeypatch.setattr(check_black, "PYTHON_ROOTS", (source_root,))
     check_black._copy_unmarked_sources(destination)  # pyright: ignore[reportPrivateUsage]
 
-    assert not (destination / "pipe.py").exists()
+    assert not (destination / "source" / "pipe.py").exists()
 ####
 
 

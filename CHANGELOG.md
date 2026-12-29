@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.3 (unreleased)
+
+- Recursive scans now use `ignore-walk` to skip ignored files and retain files known to be tracked.
+  Discovery can run installed version control clients. Explicit files still bypass recursive exclusions.
+- Use `--no-ignore` or `respect_ignores=False` in the discovery API to restore the previous scan behavior.
+  Built-in directory exclusions and `--exclude` remain independent.
+
 ## 0.0.2
 
 ### CLI and editor support

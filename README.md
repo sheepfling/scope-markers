@@ -1,11 +1,10 @@
 # Scope Markers
 
 [![Python 3.11-3.15][python-badge]][python]
-[![Runtime dependencies: none][deps-badge]][pyproject]
 
 **Explicit visual endings for Python's indented compound statements.**
 
-Scope Markers is an opinionated, standard-library-only Python formatter that inserts
+Scope Markers is an opinionated Python formatter that inserts
 standalone `####` comments at selected compound-statement and clause boundaries.
 
 It can apply one consistent convention everywhere, or use a fine-grained policy based on
@@ -27,7 +26,8 @@ and adds one marker for the final `match` case before the enclosing `match` mark
 - supports strict project configuration, per-selector rules, and ordered per-file overrides;
 - formats standalone `python`, `py`, and `python3` Markdown fences with `--markdown`;
 - supports file and next-boundary opt-out directives;
-- checks, diffs, fixes, or strips markers without runtime dependencies.
+- respects version control ignore rules during recursive scans;
+- checks, diffs, fixes, or strips markers.
 
 ## Example
 
@@ -56,7 +56,8 @@ visible closing boundaries make code easier for your team to scan.
 
 ## Installation
 
-Scope Markers requires Python 3.11 or newer.
+Scope Markers requires Python 3.11 or newer. Installation includes
+[ignore-walk](https://pypi.org/project/ignore-walk/) and its Pydantic dependency.
 
 Install the published package with `uv`:
 
@@ -569,13 +570,28 @@ generated or vendor tree.
 ## Discovery and file types
 
 With no paths, the current directory is scanned recursively. Multiple files and
-directories may be supplied.
+directories may be supplied. Each directory scan uses the nearest version control workspace.
+Ignored files are skipped unless the client identifies them as tracked. For example, a tracked
+`generated/schema.py` remains eligible even when `generated/` is in `.gitignore`.
+
+Discovery can run installed version control clients to check tracking status. When a client is
+unavailable, portable rules may also exclude tracked files. Outside a workspace, local `.gitignore`
+files apply from the scan root down. Use `--no-ignore` to skip workspace detection, client calls
+and ignore rules. Use it when scanning untrusted trees. Explicit file arguments bypass these checks.
+
+Compare the file lists before applying fixes.
+
+```bash
+scope-markers --list-files .
+scope-markers --list-files --no-ignore .
+```
 
 Recursive discovery prunes common VCS, environment, cache, dependency, and build trees,
 including `.git`, `.venv`, `.uv-cache`, `.cache`, `.pytest_cache`, `.ruff_cache`, `build`,
 `dist`, `*.egg-info`, and `node_modules`.
 
-Use `--no-default-excludes` to scan those paths intentionally. Repeat `--exclude` for
+Use `--no-default-excludes` to disable this built-in pruning. Ignore rules still apply.
+Combine it with `--no-ignore` to disable both filters. Repeat `--exclude` for
 project-specific generated or vendor trees:
 
 ```bash
@@ -656,6 +672,7 @@ The CLI also exposes the global shape filters:
 | `--indent-width WIDTH`  | Normalize logical block indentation before marking                |
 | `--include PATTERN`     | Include another Python-compatible file pattern; repeatable        |
 | `--exclude PATTERN`     | Exclude recursively discovered paths; repeatable                  |
+| `--no-ignore`           | Skip VCS client calls and ignore rules                            |
 | `--no-default-excludes` | Disable built-in generated-directory pruning                      |
 | `--fail-fast`           | Stop on errors and, in check or diff mode, the first change       |
 | `--quiet`               | Suppress normal status and summary output                         |
@@ -694,7 +711,7 @@ With `--fix --fail-fast`, successful changes continue until an error occurs. Wit
 ### Troubleshooting
 
 - **File missing from a scan?** Run `--list-files` with the same paths, globs and discovery flags. Check
-  `--mark-stubs`, `--markdown` and generated-directory exclusions. Explicit files bypass recursive exclusions.
+  `--mark-stubs`, `--markdown` and generated-directory exclusions. Compare with `--no-ignore` to isolate VCS rules.
 - **Missing marker?** Use `--explain path.py` to see opt-outs and candidate decisions. Check stub and inline filters.
 - **Unexpected policy?** Compare `--show-settings path.py` with `--isolated --show-settings path.py`. Discovery starts
   at each input directory and searches upward. Inspect matching per-file overrides in declaration order.
@@ -844,7 +861,8 @@ Use `inspect_file` to compare source and formatted text without writing. For bat
 named tuples are available from `scope_markers.api`.
 
 - `discover_python_files` returns `DiscoveryResult(files, errors)`. Both fields are lists.
-  Discovery can return usable files alongside errors.
+  Discovery can return usable files alongside errors. Pass `respect_ignores=False` to
+  `discover_python_files` or `python_files` for the same behavior as `--no-ignore`.
 - `process_file`, `strip_file` and `process_markdown_file` return `ProcessingResult(changed, error)`.
   On success, `changed` means a rewrite was needed with `fix=False` or performed with `fix=True`.
   On failure, `changed` is false and `error` contains the diagnostic.
@@ -1029,7 +1047,5 @@ The changelog records public API changes before 1.0.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
-[deps-badge]: https://img.shields.io/badge/runtime%20dependencies-none-success
-[pyproject]: pyproject.toml
 [python-badge]: https://img.shields.io/badge/Python-3.11--3.15-3776AB?logo=python&logoColor=white
 [python]: https://www.python.org/
