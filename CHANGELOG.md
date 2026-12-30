@@ -4,18 +4,18 @@
 
 - When Git cannot interpret a discovered repository, ignore discovery now names the `.git`
   path that was found. The diagnostic suggests `git -C <directory> rev-parse --show-toplevel`
-  so Git can print its own explanation, `--no-vcs` to skip repository detection while still
-  applying `.gitignore` files, or `--no-ignore` to skip ignore rules. Files normally excluded
-  by `.gitignore` are processed only after `--no-ignore`. Git stderr stays withheld, and the
-  scan still fails without writing files.
+  so Git can print its own explanation, `--no-detect-vcs` to skip repository detection while
+  `.gitignore` files are still followed, or `--no-ignore` to skip ignore rules. Files normally
+  excluded by `.gitignore` are processed only after `--no-ignore`. Git stderr stays withheld,
+  and the scan still fails without writing files.
 - Add `--ignore-root PATH` to stop workspace and ignore-file discovery above `PATH`. `PATH`
   itself and its descendants still apply. A scan path outside `PATH`, or a `PATH` that is
   missing or not a directory, is a usage error and writes no files.
-- Add `--vcs` / `--no-vcs` (default on). `--no-vcs` detects no workspace and runs no
-  version-control client, but still honours `.gitignore` files from `--ignore-root` when
-  given, otherwise from the scan directory down. `--no-ignore` still skips ignore rules
-  completely and cannot be combined with these options.
-- Configuration may set `ignore-root` and `vcs`. Command-line flags override those values.
+- Add `--detect-vcs` / `--no-detect-vcs` (default on). `--no-detect-vcs` detects no workspace
+  and runs no version-control client, but `.gitignore` files are still followed from
+  `--ignore-root` when given, otherwise from the scan directory down. `--no-ignore` still
+  skips ignore rules completely and cannot be combined with these options.
+- Configuration may set `ignore-root` and `detect-vcs`. Command-line flags override those values.
   A relative configured `ignore-root` is resolved against the configuration file's directory.
   `--show-settings` reports the effective values. The Python discovery API accepts
   `ignore_root` and `detect_vcs` with defaults that keep the previous behaviour.

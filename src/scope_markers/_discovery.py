@@ -186,7 +186,7 @@ def _ignore_discovery_detail(error: BaseException, scan_root: Path, ignore_root:
     """Return the ignore-discovery diagnostic for one failed scan root.
 
     Git client failures during repository discovery name the found ``.git`` path and
-    suggest a Git command, ``--no-vcs`` or ``--no-ignore``. Other ignore errors keep
+    suggest a Git command, ``--no-detect-vcs`` or ``--no-ignore``. Other ignore errors keep
     their original text. Git stderr is never added.
     """
     if not (isinstance(error, GitIgnoreError) and error.operation == "rev-parse" and error.client is not None):
@@ -201,8 +201,8 @@ def _ignore_discovery_detail(error: BaseException, scan_root: Path, ignore_root:
     return (
         f"{error}. Found .git at {quote_shell_path(marker)}. "
         f"Run `git -C {quote_shell_path(worktree)} rev-parse --show-toplevel` "
-        "to see Git's own explanation, use --no-vcs to skip repository detection while "
-        "still applying .gitignore files, or use --no-ignore to skip ignore rules. "
+        "to see Git's own explanation, use --no-detect-vcs to skip repository detection while "
+        ".gitignore files are still followed, or use --no-ignore to skip ignore rules. "
         "--no-ignore processes files normally excluded by .gitignore."
     )
 ####

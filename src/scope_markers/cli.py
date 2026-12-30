@@ -76,9 +76,9 @@ def _resolved_policy(args: argparse.Namespace, path: Path) -> ResolvedSettings:
         mark_stubs=args.mark_stubs,
     )
     loaded = load_discovery_config(config)
-    detect_vcs = True if loaded.vcs is None else loaded.vcs
-    if args.vcs is not None:
-        detect_vcs = bool(args.vcs)
+    detect_vcs = True if loaded.detect_vcs is None else loaded.detect_vcs
+    if args.detect_vcs is not None:
+        detect_vcs = bool(args.detect_vcs)
     ####
     ignore_root = args.ignore_root if args.ignore_root is not None else loaded.ignore_root
     return ResolvedSettings(
@@ -112,9 +112,9 @@ def _discovery_options(args: argparse.Namespace, path: Path) -> tuple[bool, Path
     ``ignore_root`` is ``None`` when neither the command line nor config sets it.
     """
     loaded = load_discovery_config(_config_path(args, path))
-    detect_vcs = True if loaded.vcs is None else loaded.vcs
-    if args.vcs is not None:
-        detect_vcs = bool(args.vcs)
+    detect_vcs = True if loaded.detect_vcs is None else loaded.detect_vcs
+    if args.detect_vcs is not None:
+        detect_vcs = bool(args.detect_vcs)
     ####
     ignore_root = args.ignore_root if args.ignore_root is not None else loaded.ignore_root
     return detect_vcs, ignore_root

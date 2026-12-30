@@ -173,7 +173,7 @@ _POLICY_KEYS: Final = frozenset(
         "rules",
     }
 )
-_DISCOVERY_KEYS: Final = frozenset({"ignore-root", "vcs"})
+_DISCOVERY_KEYS: Final = frozenset({"ignore-root", "detect-vcs"})
 _CONFIG_KEYS: Final = _POLICY_KEYS | _DISCOVERY_KEYS | {"per-file"}
 _PER_FILE_KEYS: Final = _POLICY_KEYS | {"patterns"}
 _RULE_KEYS: Final = _POLICY_KEYS - {"preset", "select", "extend-select", "ignore", "rules"}
@@ -344,13 +344,13 @@ class PerFileOverride:
 class DiscoveryConfig(NamedTuple):
     """Scan-wide ignore discovery settings loaded from one configuration file.
 
-    ``vcs`` is ``None`` when the file does not set the key, so callers keep the
-    default of detecting a workspace. ``ignore_root`` is an absolute path resolved
-    against the configuration directory, or ``None`` when unset. Existence is
-    checked later, when a scan uses the path.
+    ``detect_vcs`` is ``None`` when the file does not set the key, so callers keep
+    the default of detecting a workspace. ``ignore_root`` is an absolute path
+    resolved against the configuration directory, or ``None`` when unset.
+    Existence is checked later, when a scan uses the path.
     """
 
-    vcs: bool | None
+    detect_vcs: bool | None
     ignore_root: Path | None
 ####
 
@@ -646,9 +646,9 @@ def _discovery_from_mapping(settings: Settings, directory: Path) -> DiscoveryCon
 
     ``ignore-root`` is resolved against ``directory`` when the value is relative.
     """
-    vcs = _bool(settings["vcs"], "vcs") if "vcs" in settings else None
+    detect_vcs = _bool(settings["detect-vcs"], "detect-vcs") if "detect-vcs" in settings else None
     if "ignore-root" not in settings:
-        return DiscoveryConfig(vcs=vcs, ignore_root=None)
+        return DiscoveryConfig(detect_vcs=detect_vcs, ignore_root=None)
     ####
     raw = settings["ignore-root"]
     if not isinstance(raw, str) or not raw:
@@ -656,13 +656,13 @@ def _discovery_from_mapping(settings: Settings, directory: Path) -> DiscoveryCon
     ####
     candidate = Path(raw)
     resolved = candidate if candidate.is_absolute() else directory / candidate
-    return DiscoveryConfig(vcs=vcs, ignore_root=resolved.expanduser().resolve(strict=False))
+    return DiscoveryConfig(detect_vcs=detect_vcs, ignore_root=resolved.expanduser().resolve(strict=False))
 ####
 
 
 def _empty_discovery() -> DiscoveryConfig:
     """Return unset discovery settings."""
-    return DiscoveryConfig(vcs=None, ignore_root=None)
+    return DiscoveryConfig(detect_vcs=None, ignore_root=None)
 ####
 
 

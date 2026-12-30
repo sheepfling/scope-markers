@@ -1,4 +1,4 @@
-"""Exercise --ignore-root, --vcs/--no-vcs, config precedence and --no-ignore conflicts."""
+"""Exercise --ignore-root, --detect-vcs/--no-detect-vcs, config precedence and --no-ignore conflicts."""
 
 from __future__ import annotations
 
@@ -185,16 +185,16 @@ def test_config_and_cli_discovery_precedence(
     skipped = _write_source(nested / "skip.py")
     (project / ".gitignore").write_text("skip.py\n", encoding="utf-8")
     config = project / "scope-markers.toml"
-    config.write_text('ignore-root = "."\nvcs = false\n', encoding="utf-8")
+    config.write_text('ignore-root = "."\ndetect-vcs = false\n', encoding="utf-8")
     monkeypatch.chdir(nested)
 
     assert cli.main(["--list-files", "."]) == 0
     assert _listed(capsys) == [str(keep.relative_to(nested))]
     assert cli.main(["--show-settings", str(keep)]) == 0
     settings = capsys.readouterr().out
-    assert "vcs = false" in settings
+    assert "detect-vcs = false" in settings
     assert "ignore-root =" in settings
-    assert cli.main(["--vcs", "--ignore-root", str(nested), "--list-files", "."]) == 0
+    assert cli.main(["--detect-vcs", "--ignore-root", str(nested), "--list-files", "."]) == 0
     listed = _listed(capsys)
     assert str(keep.relative_to(nested)) in listed
     assert str(skipped.relative_to(nested)) in listed
@@ -205,8 +205,8 @@ def test_config_and_cli_discovery_precedence(
     "options",
     [
         ["--no-ignore", "--ignore-root", "."],
-        ["--no-ignore", "--no-vcs"],
-        ["--no-ignore", "--vcs"],
+        ["--no-ignore", "--no-detect-vcs"],
+        ["--no-ignore", "--detect-vcs"],
     ],
 )
 def test_no_ignore_rejects_new_discovery_options(
@@ -238,16 +238,16 @@ def test_invalid_discovery_config_fails_closed_for_strip_and_list(
     project = tmp_path / "project"
     inside = _write_source(project / "inside.py")
     outside = _write_source(tmp_path / "outside.py")
-    (project / "scope-markers.toml").write_text('ignore-root = "."\nvcs = "false"\n', encoding="utf-8")
+    (project / "scope-markers.toml").write_text('ignore-root = "."\ndetect-vcs = "false"\n', encoding="utf-8")
 
     assert cli.main(["--strip", "--fix", str(project)]) == 2
-    assert "vcs must be true or false" in capsys.readouterr().err
+    assert "detect-vcs must be true or false" in capsys.readouterr().err
     assert inside.read_bytes() == b"if ok: run()\n"
     assert outside.read_bytes() == b"if ok: run()\n"
     assert cli.main(["--list-files", str(project)]) == 2
     listed = capsys.readouterr()
     assert listed.out.splitlines() == []
-    assert "vcs must be true or false" in listed.err
+    assert "detect-vcs must be true or false" in listed.err
 ####
 
 

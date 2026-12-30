@@ -246,8 +246,8 @@ def test_cli_help_option_lists_supported_options(
         "--include",
         "--exclude",
         "--ignore-root",
-        "--vcs",
-        "--no-vcs",
+        "--detect-vcs",
+        "--no-detect-vcs",
         "--no-ignore",
         "--version",
     ):

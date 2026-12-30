@@ -235,19 +235,19 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="PATH",
         help="stop workspace and ignore-file discovery above PATH; PATH itself and descendants still apply",
     )
-    vcs = parser.add_mutually_exclusive_group()
-    vcs.add_argument(
-        "--vcs",
-        dest="vcs",
+    detect_vcs = parser.add_mutually_exclusive_group()
+    detect_vcs.add_argument(
+        "--detect-vcs",
+        dest="detect_vcs",
         action="store_true",
         default=None,
         help="detect a version-control workspace and apply its ignore rules (default)",
     )
-    vcs.add_argument(
-        "--no-vcs",
-        dest="vcs",
+    detect_vcs.add_argument(
+        "--no-detect-vcs",
+        dest="detect_vcs",
         action="store_false",
-        help="skip workspace detection and client calls; still honour .gitignore files",
+        help="skip workspace detection and client calls; .gitignore files are still followed",
     )
     parser.add_argument(
         "--no-default-excludes",
@@ -299,7 +299,7 @@ def validate_options(parser: argparse.ArgumentParser, args: argparse.Namespace) 
         or args.no_default_excludes
         or args.no_ignore
         or args.ignore_root is not None
-        or args.vcs is not None
+        or args.detect_vcs is not None
     )
     if (
         stdin
@@ -312,8 +312,8 @@ def validate_options(parser: argparse.ArgumentParser, args: argparse.Namespace) 
     if stdin and (args.list_files or discovery):
         parser.error("stdin cannot be combined with file discovery options")
     ####
-    if args.no_ignore and (args.ignore_root is not None or args.vcs is not None):
-        parser.error("--no-ignore cannot be combined with --ignore-root, --vcs or --no-vcs")
+    if args.no_ignore and (args.ignore_root is not None or args.detect_vcs is not None):
+        parser.error("--no-ignore cannot be combined with --ignore-root, --detect-vcs or --no-detect-vcs")
     ####
     if args.ignore_root is not None:
         try:
@@ -412,7 +412,7 @@ def validate_options(parser: argparse.ArgumentParser, args: argparse.Namespace) 
     ####
     report_discovery = args.include or args.exclude or args.no_default_excludes or args.no_ignore
     if args.explain is not None or args.list_selectors:
-        report_discovery = report_discovery or args.ignore_root is not None or args.vcs is not None
+        report_discovery = report_discovery or args.ignore_root is not None or args.detect_vcs is not None
     ####
     if report_discovery or args.fail_fast or args.statistics or args.quiet or args.verbose:
         parser.error(f"{report} cannot be combined with discovery or file status options")

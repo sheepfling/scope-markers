@@ -115,8 +115,9 @@ def _assert_git_discovery_failure(
     assert f"Found .git at {quote_shell_path(resolved_marker)}" in error
     assert f"git -C {quote_shell_path(worktree)} rev-parse --show-toplevel" in error
     assert "--no-ignore" in error
-    assert "--no-vcs" in error
-    assert "still applying .gitignore files" in error
+    assert "--no-detect-vcs" in error
+    assert ".gitignore files are still followed" in error
+    assert ".gitignore files are still followed" in error
     assert "--no-ignore processes files normally excluded by .gitignore." in error
     assert "output withheld" in error
     assert "fatal:" not in error

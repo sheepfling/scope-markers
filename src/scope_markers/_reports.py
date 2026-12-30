@@ -54,14 +54,14 @@ def show_settings(
             min_depth=policy.min_depth,
             max_depth=policy.max_depth,
             stub_policy=policy.stub_policy,
-            vcs=detect_vcs,
+            detect_vcs=detect_vcs,
             ignore_root=str(ignore_root) if ignore_root is not None else None,
         )
         return
     ####
     print(f"path = {display_path(path)}")
     print(f"config = {display_path(config) if config else '(defaults)'}")
-    print(f"vcs = {str(detect_vcs).lower()}")
+    print(f"detect-vcs = {str(detect_vcs).lower()}")
     print(f"ignore-root = {display_path(ignore_root) if ignore_root is not None else '(none)'}")
     print(f"matched overrides = {json.dumps(overrides, sort_keys=True)}")
     print(describe_policy(policy))
