@@ -306,7 +306,7 @@ def installed_wheel_version(wheel: Path, expected: str) -> str | None:
         consumer_env = os.environ.copy()
         consumer_env.pop("PYTHONPATH", None)
         installed = subprocess.run(
-            [str(python), "-I", "-m", "pip", "install", str(wheel)],
+            [str(python), "-I", "-m", "pip", "install", str(wheel.resolve())],
             cwd=root,
             env=consumer_env,
             check=False,
@@ -440,6 +440,7 @@ def run_unpublished(version: str) -> int:
 
 def run_install_wheel(dist_dir: Path, expected: str | None) -> int:
     """Install the built wheel in a clean environment and check its version."""
+    dist_dir = dist_dir.resolve()
     wheels = sorted(dist_dir.glob("*.whl"))
     if len(wheels) != 1:
         return _print_error(f"expected exactly one wheel in {dist_dir}, found {len(wheels)}")
