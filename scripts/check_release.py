@@ -75,7 +75,14 @@ def write_github_output(values: Mapping[str, str]) -> None:
 
 
 def _git(arguments: Sequence[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
-    """Run Git in ``cwd`` and return the completed process without raising."""
+    """Run Git in ``cwd`` and return the completed process without raising.
+
+    ``returncode`` is Git's exit status. Callers treat ``0`` as success, ``1``
+    from ``merge-base --is-ancestor`` as "not an ancestor", and any other
+    nonzero status as a Git error. ``stdout`` and ``stderr`` are the captured
+    text streams; resolution checks read the commit SHA from ``stdout``.
+    Nonzero statuses are returned rather than raised.
+    """
     return subprocess.run(
         ["git", *arguments],
         cwd=cwd,
