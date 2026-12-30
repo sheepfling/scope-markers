@@ -5,12 +5,31 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from os import PathLike
 from pathlib import Path
-from typing import ClassVar
+from typing import ClassVar, NamedTuple
 
 from ignore_walk import IgnoreDecision, IgnorePolicy
 from ignore_walk.git import GitIgnoreError, GitIgnoreSpec, GitPortablePolicy, RegexMatcher, parse_gitignore
 
 _MATCHER = RegexMatcher()
+
+
+class IgnoreMatch(NamedTuple):
+    """Winning ``.gitignore`` match for one path.
+
+    ``ignored`` is true when the effective rule excludes the path. ``source`` is
+    the diagnostic label of the matching file, such as
+    ``repository .gitignore /proj/.gitignore``, or ``None`` when no rule matched.
+    ``pattern`` is the matching rule text, or ``None`` when no rule matched.
+    ``line`` is the one-based line of that rule, or ``None`` when no rule matched.
+    When ``source`` is ``None``, ``ignored`` is false and ``pattern`` and ``line``
+    are also ``None``.
+    """
+
+    ignored: bool
+    source: str | None
+    pattern: str | None
+    line: int | None
+####
 
 
 def _resolved_directory(path: Path, *, description: str) -> Path:
@@ -96,8 +115,8 @@ class BoundedGitIgnorePolicy(IgnorePolicy):
     def explain(self, target: str | PathLike[str]) -> IgnoreDecision:
         """Return whether nested ``.gitignore`` rules exclude one target."""
         resolved = self.resolve_target(target)
-        ignored, source, pattern, line = self._match_target(resolved)
-        if source is None:
+        match = self._match_target(resolved)
+        if match.source is None:
             return IgnoreDecision(
                 path=resolved,
                 ignored=False,
@@ -108,11 +127,11 @@ class BoundedGitIgnorePolicy(IgnorePolicy):
         ####
         return IgnoreDecision(
             path=resolved,
-            ignored=ignored,
+            ignored=match.ignored,
             scheme=self.scheme,
-            source=source,
-            pattern=pattern,
-            line=line,
+            source=match.source,
+            pattern=match.pattern,
+            line=match.line,
             reason="matched-rule",
             discovery_complete=True,
         )
@@ -138,19 +157,19 @@ class BoundedGitIgnorePolicy(IgnorePolicy):
         return decision.ignored
     ####
 
-    def _match_target(self, target: Path) -> tuple[bool, str | None, str | None, int | None]:
+    def _match_target(self, target: Path) -> IgnoreMatch:
         """Return the winning ignore match for ``target``.
 
-        The tuple is ``(ignored, source, pattern, line)``. ``source`` is ``None``
-        when no rule matched. A parent directory that is ignored excludes the target.
+        A parent directory that is ignored excludes the target. The returned
+        match uses the same field meanings as ``IgnoreMatch``.
         """
         for directory in self._ancestors(target.parent):
             if directory == self._ignore_root:
                 continue
             ####
-            ignored, source, pattern, line = self._match_path(directory, is_directory=True)
-            if ignored:
-                return True, source, pattern, line
+            match = self._match_path(directory, is_directory=True)
+            if match.ignored:
+                return match
             ####
         ####
         return self._match_path(target, is_directory=target.is_dir())
@@ -178,16 +197,14 @@ class BoundedGitIgnorePolicy(IgnorePolicy):
         return tuple(directories)
     ####
 
-    def _match_path(self, path: Path, *, is_directory: bool) -> tuple[bool, str | None, str | None, int | None]:
+    def _match_path(self, path: Path, *, is_directory: bool) -> IgnoreMatch:
         """Return the last matching ``.gitignore`` rule for ``path``.
 
         Rules are applied from the ignore root down to the directory that contains
-        ``path``. Later files override earlier ones. The tuple matches ``_match_target``.
+        ``path``. Later files override earlier ones. The returned match uses the
+        same field meanings as ``IgnoreMatch``.
         """
-        ignored = False
-        source: str | None = None
-        pattern: str | None = None
-        line: int | None = None
+        result = IgnoreMatch(ignored=False, source=None, pattern=None, line=None)
         for directory in self._ancestors(path.parent if path != self._ignore_root else path):
             loaded = self._load_spec(directory / ".gitignore")
             if loaded is None:
@@ -197,13 +214,15 @@ class BoundedGitIgnorePolicy(IgnorePolicy):
             relative = path.relative_to(directory).as_posix()
             match = _MATCHER.match(spec, relative, source=spec_source, is_directory=is_directory)
             if match is not None:
-                ignored = match.ignored
-                source = match.source
-                pattern = match.pattern
-                line = match.line
+                result = IgnoreMatch(
+                    ignored=match.ignored,
+                    source=match.source,
+                    pattern=match.pattern,
+                    line=match.line,
+                )
             ####
         ####
-        return ignored, source, pattern, line
+        return result
     ####
 
     def _load_spec(self, path: Path) -> tuple[GitIgnoreSpec, str] | None:

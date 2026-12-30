@@ -309,13 +309,8 @@ def _run_files(args: argparse.Namespace) -> int:
             try:
                 detect_vcs, ignore_root = (True, None) if args.no_ignore else _discovery_options(args, path)
             except PolicyError as error:
-                if args.list_files or args.strip:
-                    detect_vcs = True if args.vcs is None else bool(args.vcs)
-                    ignore_root = args.ignore_root
-                else:
-                    errors.append(str(error))
-                    continue
-                ####
+                errors.append(str(error))
+                continue
             ####
             discovery = discover_python_files(
                 [path],

@@ -232,6 +232,25 @@ def test_no_ignore_still_skips_gitignore(tmp_path: Path) -> None:
 ####
 
 
+def test_invalid_discovery_config_fails_closed_for_strip_and_list(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project = tmp_path / "project"
+    inside = _write_source(project / "inside.py")
+    outside = _write_source(tmp_path / "outside.py")
+    (project / "scope-markers.toml").write_text('ignore-root = "."\nvcs = "false"\n', encoding="utf-8")
+
+    assert cli.main(["--strip", "--fix", str(project)]) == 2
+    assert "vcs must be true or false" in capsys.readouterr().err
+    assert inside.read_bytes() == b"if ok: run()\n"
+    assert outside.read_bytes() == b"if ok: run()\n"
+    assert cli.main(["--list-files", str(project)]) == 2
+    listed = capsys.readouterr()
+    assert listed.out.splitlines() == []
+    assert "vcs must be true or false" in listed.err
+####
+
+
 def test_api_rejects_discovery_controls_when_ignores_are_disabled(tmp_path: Path) -> None:
     source = _write_source(tmp_path / "example.py")
     result = api.discover_python_files([tmp_path], respect_ignores=False, detect_vcs=False)
