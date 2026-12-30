@@ -19,7 +19,14 @@ def emit_json(**fields: object) -> None:
 
 
 def show_settings(
-    path: Path, config: Path | None, policy: MarkerPolicy, matched: Sequence[PerFileOverride], *, as_json: bool
+    path: Path,
+    config: Path | None,
+    policy: MarkerPolicy,
+    matched: Sequence[PerFileOverride],
+    *,
+    detect_vcs: bool,
+    ignore_root: Path | None,
+    as_json: bool,
 ) -> None:
     """Describe the configuration source, matched overrides and final rule filters."""
     overrides = [{"index": item.index, "patterns": item.patterns, "settings": dict(item.settings)} for item in matched]
@@ -47,11 +54,15 @@ def show_settings(
             min_depth=policy.min_depth,
             max_depth=policy.max_depth,
             stub_policy=policy.stub_policy,
+            vcs=detect_vcs,
+            ignore_root=str(ignore_root) if ignore_root is not None else None,
         )
         return
     ####
     print(f"path = {display_path(path)}")
     print(f"config = {display_path(config) if config else '(defaults)'}")
+    print(f"vcs = {str(detect_vcs).lower()}")
+    print(f"ignore-root = {display_path(ignore_root) if ignore_root is not None else '(none)'}")
     print(f"matched overrides = {json.dumps(overrides, sort_keys=True)}")
     print(describe_policy(policy))
     print(f"final-case-only = {str(policy.final_case_only).lower()}")

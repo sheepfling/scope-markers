@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from ._bounded_ignore import path_is_within, resolve_ignore_root
 from ._discovery import MARKDOWN_SUFFIXES
 from ._policy import PRESETS
 from .api import __version__
@@ -229,6 +230,26 @@ def build_parser() -> argparse.ArgumentParser:
         help="skip VCS ignore rules and client discovery (built-in exclusions and --exclude still apply)",
     )
     parser.add_argument(
+        "--ignore-root",
+        type=Path,
+        metavar="PATH",
+        help="stop workspace and ignore-file discovery above PATH; PATH itself and descendants still apply",
+    )
+    vcs = parser.add_mutually_exclusive_group()
+    vcs.add_argument(
+        "--vcs",
+        dest="vcs",
+        action="store_true",
+        default=None,
+        help="detect a version-control workspace and apply its ignore rules (default)",
+    )
+    vcs.add_argument(
+        "--no-vcs",
+        dest="vcs",
+        action="store_false",
+        help="skip workspace detection and client calls; still honour .gitignore files",
+    )
+    parser.add_argument(
         "--no-default-excludes",
         action="store_true",
         help="disable built-in directory exclusions such as .venv (ignore rules and --exclude still apply)",
@@ -272,7 +293,14 @@ def validate_options(parser: argparse.ArgumentParser, args: argparse.Namespace) 
     if args.stdin_filename is not None and not stdin:
         parser.error("--stdin-filename requires -")
     ####
-    discovery = args.include or args.exclude or args.no_default_excludes or args.no_ignore
+    discovery = (
+        args.include
+        or args.exclude
+        or args.no_default_excludes
+        or args.no_ignore
+        or args.ignore_root is not None
+        or args.vcs is not None
+    )
     if (
         stdin
         and args.stdin_filename is not None
@@ -283,6 +311,22 @@ def validate_options(parser: argparse.ArgumentParser, args: argparse.Namespace) 
     ####
     if stdin and (args.list_files or discovery):
         parser.error("stdin cannot be combined with file discovery options")
+    ####
+    if args.no_ignore and (args.ignore_root is not None or args.vcs is not None):
+        parser.error("--no-ignore cannot be combined with --ignore-root, --vcs or --no-vcs")
+    ####
+    if args.ignore_root is not None:
+        try:
+            ignore_root = resolve_ignore_root(args.ignore_root)
+        except ValueError as error:
+            parser.error(str(error).replace("ignore root", "--ignore-root", 1))
+        ####
+        for raw in paths:
+            candidate = Path(raw)
+            if candidate.exists() and not path_is_within(candidate, ignore_root):
+                parser.error(f"{raw} is outside --ignore-root {ignore_root}")
+            ####
+        ####
     ####
     if stdin and not (args.check or args.diff) and (args.quiet or args.verbose):
         parser.error("stdin source output does not accept --quiet or --verbose")
@@ -323,9 +367,26 @@ def validate_options(parser: argparse.ArgumentParser, args: argparse.Namespace) 
         parser.error("marker-policy options cannot be used with --strip")
     ####
     if args.list_files and (
-        policy_options or args.strip or args.indent_width is not None or args.verbose or args.quiet or args.fail_fast
+        args.preset is not None
+        or args.select
+        or args.extend_select
+        or args.ignore
+        or args.skip_inline_suites
+        or args.min_span_lines is not None
+        or args.min_body_lines is not None
+        or args.min_body_statements is not None
+        or args.min_clauses is not None
+        or args.min_depth is not None
+        or args.max_depth is not None
+        or args.strip
+        or args.indent_width is not None
+        or args.verbose
+        or args.quiet
+        or args.fail_fast
     ):
-        parser.error("--list-files only accepts discovery options, --statistics and --output-format")
+        parser.error(
+            "--list-files only accepts discovery options, --config, --isolated, --statistics and --output-format"
+        )
     ####
     reports = [
         name
@@ -349,7 +410,11 @@ def validate_options(parser: argparse.ArgumentParser, args: argparse.Namespace) 
     if args.fix or args.diff or args.check or args.strip or args.list_files:
         parser.error(f"{report} cannot be used with --fix or --diff, --check, --strip or --list-files")
     ####
-    if discovery or args.fail_fast or args.statistics or args.quiet or args.verbose:
+    report_discovery = args.include or args.exclude or args.no_default_excludes or args.no_ignore
+    if args.explain is not None or args.list_selectors:
+        report_discovery = report_discovery or args.ignore_root is not None or args.vcs is not None
+    ####
+    if report_discovery or args.fail_fast or args.statistics or args.quiet or args.verbose:
         parser.error(f"{report} cannot be combined with discovery or file status options")
     ####
     if args.explain is not None and (args.markdown or args.explain.suffix.casefold() in MARKDOWN_SUFFIXES):

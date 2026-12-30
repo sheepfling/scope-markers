@@ -245,6 +245,10 @@ def test_cli_help_option_lists_supported_options(
         "--no-default-excludes",
         "--include",
         "--exclude",
+        "--ignore-root",
+        "--vcs",
+        "--no-vcs",
+        "--no-ignore",
         "--version",
     ):
         assert option in output
