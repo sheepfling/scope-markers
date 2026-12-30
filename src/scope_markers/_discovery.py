@@ -9,11 +9,11 @@ from pathlib import Path
 from typing import Final
 
 from ignore_walk import IgnoreError, IgnoreWalkEntry, IgnoreWalker
-from ignore_walk.discovery import WorkspaceDiscoveryError
-from ignore_walk.git import GitPortablePolicy
+from ignore_walk.discovery import WorkspaceDiscoveryError, discover_workspace
+from ignore_walk.git import GitIgnoreError, GitPortablePolicy
 from ignore_walk.selection import discover_policy
 
-from ._paths import display_path
+from ._paths import display_path, quote_shell_path
 from ._types import DiscoveryResult
 
 MARKDOWN_SUFFIXES: Final = frozenset({".md", ".markdown"})
@@ -132,6 +132,49 @@ def _is_discoverable_file(
 def _is_regular_discovered_file(path: Path) -> bool:
     """Return whether recursive discovery may admit this filesystem entry."""
     return not path.is_symlink() and path.is_file()
+####
+
+
+def _found_git_marker(scan_root: Path) -> Path | None:
+    """Return the nearest Git marker for a scan root when Git is the selected workspace.
+
+    The marker is the discovered ``.git`` directory or file. ``None`` means Git was not
+    the unique nearest workspace, so callers should keep the original discovery error.
+    """
+    try:
+        workspace = discover_workspace(scan_root)
+    except (WorkspaceDiscoveryError, ValueError, OSError):
+        return None
+    ####
+    if workspace.scheme != "git":
+        return None
+    ####
+    return workspace.marker
+####
+
+
+def _ignore_discovery_detail(error: BaseException, scan_root: Path) -> str:
+    """Return the ignore-discovery diagnostic for one failed scan root.
+
+    Git client failures during repository discovery name the found ``.git`` path and
+    suggest a Git command or ``--no-ignore``. Other ignore errors keep their original text.
+    Git stderr is never added.
+    """
+    if not (isinstance(error, GitIgnoreError) and error.operation == "rev-parse" and error.client is not None):
+        return str(error)
+    ####
+    marker_root = Path(error.path) if error.path else scan_root
+    marker = _found_git_marker(marker_root)
+    if marker is None:
+        return str(error)
+    ####
+    worktree = marker.parent
+    return (
+        f"{error}. Found .git at {quote_shell_path(marker)}. "
+        f"Run `git -C {quote_shell_path(worktree)} rev-parse --show-toplevel` "
+        "to see Git's own explanation, or use --no-ignore to skip ignore rules. "
+        "Files normally excluded by .gitignore will then be processed."
+    )
 ####
 
 
@@ -312,7 +355,8 @@ def discover_python_files(
             ####
             errors.append(f"{display_path(path)}: path does not exist")
         except (IgnoreError, ValueError) as error:
-            errors.append(f"{display_path(path)}: ignore discovery failed: {error}")
+            detail = _ignore_discovery_detail(error, path)
+            errors.append(f"{display_path(path)}: ignore discovery failed: {detail}")
         except OSError as error:
             errors.append(f"{display_path(path)}: {error}")
         ####
