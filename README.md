@@ -335,6 +335,8 @@ preset = "statements"               # none, definitions, logic, statements, all
 # select = ["definitions"]          # replace the preset selection
 extend-select = ["clause.if"]       # add selectors, groups, or prefixes
 ignore = ["clause.match.case"]      # subtract selectors
+# ignore-root = "."                 # stop ignore discovery above this directory
+# detect-vcs = true                 # detect a version-control workspace
 skip-inline-suites = true
 min-span-lines = 2
 min-body-lines = 2
@@ -579,10 +581,34 @@ unavailable, portable rules may also exclude tracked files. Outside a workspace,
 files apply from the scan root down. Use `--no-ignore` to skip workspace detection, client calls
 and ignore rules. Use it when scanning untrusted trees. Explicit file arguments bypass these checks.
 
+`--ignore-root PATH` is an upper limit on that discovery. Nothing above `PATH` is considered,
+including workspace markers and ignore files. `PATH` itself and everything below it still apply.
+A relative command-line path is resolved from the current directory. Configuration may set
+`ignore-root`; a relative value is resolved against the configuration file's directory. The
+command line overrides configuration. A scan path outside `PATH`, or a `PATH` that does not
+exist or is not a directory, is a usage error and writes no files.
+
+`--detect-vcs` / `--no-detect-vcs` control workspace detection. The default is on, including
+walking upward, so a scan of `./src` still sees the repository root `.gitignore`.
+`--no-detect-vcs` detects no workspace and runs no version-control client, but `.gitignore`
+files are still followed: from `--ignore-root` down when that option is given, otherwise from
+the scan directory down. `--detect-vcs` exists so a command line can override
+`detect-vcs = false` in configuration. `--no-ignore` still skips ignore rules completely.
+Combining `--no-ignore` with `--ignore-root`, `--detect-vcs` or `--no-detect-vcs` is a usage
+error.
+
 If Git cannot interpret a discovered repository, the scan fails and names the `.git` path that
-was found. Run `git -C <directory> rev-parse --show-toplevel` to see Git's own explanation, or
-use `--no-ignore` to skip ignore rules. Files normally excluded by `.gitignore` are processed
-only after that bypass. Discovery errors do not include Git stderr.
+was found. Run `git -C <directory> rev-parse --show-toplevel` to see Git's own explanation,
+use `--no-detect-vcs` to skip repository detection while `.gitignore` files are still followed,
+or use `--no-ignore` to skip ignore rules. `--no-ignore` processes files normally excluded by
+`.gitignore`. Discovery errors do not include Git stderr.
+
+| Option            | Repo detection                    | Client calls                       | Ignore files                               |
+| ----------------- | --------------------------------- | ---------------------------------- | ------------------------------------------ |
+| default           | nearest workspace, walking upward | yes, when a client is available    | workspace rules, or scan-root `.gitignore` |
+| `--ignore-root`   | workspace at or below the root    | yes, only for a workspace in range | rules at or below the root                 |
+| `--no-detect-vcs` | none                              | none                               | `.gitignore` from scan root or root        |
+| `--no-ignore`     | none                              | none                               | none                                       |
 
 Compare the file lists before applying fixes.
 
@@ -671,18 +697,20 @@ The CLI also exposes the global shape filters:
 
 ### Discovery and output
 
-| Option                  | Behavior                                                          |
-| ----------------------- | ----------------------------------------------------------------- |
-| `--mark-stubs`          | Include `.pyi`; mark docstring-only and ellipsis-only definitions |
-| `--indent-width WIDTH`  | Normalize logical block indentation before marking                |
-| `--include PATTERN`     | Include another Python-compatible file pattern; repeatable        |
-| `--exclude PATTERN`     | Exclude recursively discovered paths; repeatable                  |
-| `--no-ignore`           | Skip VCS client calls and ignore rules                            |
-| `--no-default-excludes` | Disable built-in generated-directory pruning                      |
-| `--fail-fast`           | Stop on errors and, in check or diff mode, the first change       |
-| `--quiet`               | Suppress normal status and summary output                         |
-| `--verbose`             | Report every processed file, including clean files                |
-| `--version`             | Print the installed version                                       |
+| Option                             | Behavior                                                            |
+| ---------------------------------- | ------------------------------------------------------------------- |
+| `--mark-stubs`                     | Include `.pyi`; mark docstring-only and ellipsis-only definitions   |
+| `--indent-width WIDTH`             | Normalize logical block indentation before marking                  |
+| `--include PATTERN`                | Include another Python-compatible file pattern; repeatable          |
+| `--exclude PATTERN`                | Exclude recursively discovered paths; repeatable                    |
+| `--no-ignore`                      | Skip VCS client calls and ignore rules                              |
+| `--ignore-root PATH`               | Stop workspace and ignore-file discovery above PATH                 |
+| `--detect-vcs` / `--no-detect-vcs` | Detect a workspace (default); `.gitignore` files are still followed |
+| `--no-default-excludes`            | Disable built-in generated-directory pruning                        |
+| `--fail-fast`                      | Stop on errors and, in check or diff mode, the first change         |
+| `--quiet`                          | Suppress normal status and summary output                           |
+| `--verbose`                        | Report every processed file, including clean files                  |
+| `--version`                        | Print the installed version                                         |
 
 `--quiet` and `--verbose` are mutually exclusive.
 
@@ -716,7 +744,8 @@ With `--fix --fail-fast`, successful changes continue until an error occurs. Wit
 ### Troubleshooting
 
 - **File missing from a scan?** Run `--list-files` with the same paths, globs and discovery flags. Check
-  `--mark-stubs`, `--markdown` and generated-directory exclusions. Compare with `--no-ignore` to isolate VCS rules.
+  `--mark-stubs`, `--markdown` and generated-directory exclusions. Compare with `--no-detect-vcs`
+  or `--no-ignore` to isolate VCS rules.
 - **Missing marker?** Use `--explain path.py` to see opt-outs and candidate decisions. Check stub and inline filters.
 - **Unexpected policy?** Compare `--show-settings path.py` with `--isolated --show-settings path.py`. Discovery starts
   at each input directory and searches upward. Inspect matching per-file overrides in declaration order.
@@ -868,6 +897,8 @@ named tuples are available from `scope_markers.api`.
 - `discover_python_files` returns `DiscoveryResult(files, errors)`. Both fields are lists.
   Discovery can return usable files alongside errors. Pass `respect_ignores=False` to
   `discover_python_files` or `python_files` for the same behavior as `--no-ignore`.
+  Pass `detect_vcs=False` for `--no-detect-vcs`, and `ignore_root=PATH` for `--ignore-root`.
+  Those arguments keep the current defaults: detect a workspace and walk upward.
 - `process_file`, `strip_file` and `process_markdown_file` return `ProcessingResult(changed, error)`.
   On success, `changed` means a rewrite was needed with `fix=False` or performed with `fix=True`.
   On failure, `changed` is false and `error` contains the diagnostic.

@@ -8,11 +8,12 @@ from fnmatch import fnmatch
 from pathlib import Path
 from typing import Final
 
-from ignore_walk import IgnoreError, IgnoreWalkEntry, IgnoreWalker
-from ignore_walk.discovery import WorkspaceDiscoveryError, discover_workspace
+from ignore_walk import IgnoreError, IgnorePolicy, IgnoreWalkEntry, IgnoreWalker
+from ignore_walk.discovery import Workspace, WorkspaceDiscoveryError, discover_workspace
 from ignore_walk.git import GitIgnoreError, GitPortablePolicy
 from ignore_walk.selection import discover_policy
 
+from ._bounded_ignore import BoundedGitIgnorePolicy, path_is_within, resolve_ignore_root
 from ._paths import display_path, quote_shell_path
 from ._types import DiscoveryResult
 
@@ -135,36 +136,64 @@ def _is_regular_discovered_file(path: Path) -> bool:
 ####
 
 
-def _found_git_marker(scan_root: Path) -> Path | None:
-    """Return the nearest Git marker for a scan root when Git is the selected workspace.
+def _workspace_in_range(scan_root: Path, ignore_root: Path | None) -> Workspace | None:
+    """Return the nearest workspace whose root is inside ``ignore_root``.
 
-    The marker is the discovered ``.git`` directory or file. ``None`` means Git was not
-    the unique nearest workspace, so callers should keep the original discovery error.
+    ``None`` means no workspace was found, the nearest workspace sits above
+    ``ignore_root``, or discovery was ambiguous only above that limit. An ambiguous
+    workspace inside the limit is raised to the caller. When ``ignore_root`` is
+    ``None``, discovery walks to the filesystem root as usual.
     """
     try:
         workspace = discover_workspace(scan_root)
+    except WorkspaceDiscoveryError as error:
+        if not error.candidates:
+            return None
+        ####
+        nearest_root = error.candidates[0].root
+        if ignore_root is not None and not path_is_within(nearest_root, ignore_root):
+            return None
+        ####
+        raise
+    ####
+    if ignore_root is not None and not path_is_within(workspace.root, ignore_root):
+        return None
+    ####
+    return workspace
+####
+
+
+def _found_git_marker(scan_root: Path, ignore_root: Path | None = None) -> Path | None:
+    """Return the nearest Git marker for a scan root when Git is the selected workspace.
+
+    The marker is the discovered ``.git`` directory or file. ``None`` means Git was not
+    the unique nearest workspace inside ``ignore_root``, so callers should keep the
+    original discovery error.
+    """
+    try:
+        workspace = _workspace_in_range(scan_root, ignore_root)
     except (WorkspaceDiscoveryError, ValueError, OSError):
         return None
     ####
-    if workspace.scheme != "git":
+    if workspace is None or workspace.scheme != "git":
         return None
     ####
     return workspace.marker
 ####
 
 
-def _ignore_discovery_detail(error: BaseException, scan_root: Path) -> str:
+def _ignore_discovery_detail(error: BaseException, scan_root: Path, ignore_root: Path | None = None) -> str:
     """Return the ignore-discovery diagnostic for one failed scan root.
 
     Git client failures during repository discovery name the found ``.git`` path and
-    suggest a Git command or ``--no-ignore``. Other ignore errors keep their original text.
-    Git stderr is never added.
+    suggest a Git command, ``--no-detect-vcs`` or ``--no-ignore``. Other ignore errors keep
+    their original text. Git stderr is never added.
     """
     if not (isinstance(error, GitIgnoreError) and error.operation == "rev-parse" and error.client is not None):
         return str(error)
     ####
     marker_root = Path(error.path) if error.path else scan_root
-    marker = _found_git_marker(marker_root)
+    marker = _found_git_marker(marker_root, ignore_root)
     if marker is None:
         return str(error)
     ####
@@ -172,14 +201,48 @@ def _ignore_discovery_detail(error: BaseException, scan_root: Path) -> str:
     return (
         f"{error}. Found .git at {quote_shell_path(marker)}. "
         f"Run `git -C {quote_shell_path(worktree)} rev-parse --show-toplevel` "
-        "to see Git's own explanation, or use --no-ignore to skip ignore rules. "
-        "Files normally excluded by .gitignore will then be processed."
+        "to see Git's own explanation, use --no-detect-vcs to skip repository detection while "
+        ".gitignore files are still followed, or use --no-ignore to skip ignore rules. "
+        "--no-ignore processes files normally excluded by .gitignore."
     )
 ####
 
 
+def _ignore_policy(scan_root: Path, *, detect_vcs: bool, ignore_root: Path | None) -> IgnorePolicy:
+    """Return the ignore policy for one resolved scan root.
+
+    With version-control detection, a workspace inside ``ignore_root`` uses
+    ignore-walk's discovered policy, including client membership. Otherwise the
+    policy honours ``.gitignore`` files from ``ignore_root`` when given, or from
+    ``scan_root`` down.
+    """
+    bound_root = ignore_root if ignore_root is not None else scan_root
+    if detect_vcs:
+        try:
+            workspace = _workspace_in_range(scan_root, ignore_root)
+        except WorkspaceDiscoveryError as error:
+            schemes = ", ".join(candidate.scheme for candidate in error.candidates)
+            raise IgnoreError(f"Ambiguous workspace ({schemes}). Use --no-ignore to bypass detection.") from error
+        ####
+        if workspace is not None:
+            return discover_policy(scan_root).policy
+        ####
+        if ignore_root is None:
+            # Outside a workspace, honor local .gitignore files without importing user-wide Git settings.
+            return GitPortablePolicy(scan_root, environment={})
+        ####
+    ####
+    return BoundedGitIgnorePolicy(scan_root, bound_root)
+####
+
+
 def _walk_directories(
-    root: Path, *, respect_ignores: bool, on_error: Callable[[OSError], None]
+    root: Path,
+    *,
+    respect_ignores: bool,
+    detect_vcs: bool,
+    ignore_root: Path | None,
+    on_error: Callable[[OSError], None],
 ) -> Iterator[IgnoreWalkEntry]:
     """Walk top-down, yielding one IgnoreWalkEntry per directory.
 
@@ -199,16 +262,7 @@ def _walk_directories(
     ####
 
     resolved = root.resolve()
-    try:
-        policy = discover_policy(resolved).policy
-    except WorkspaceDiscoveryError as error:
-        if error.candidates:
-            schemes = ", ".join(candidate.scheme for candidate in error.candidates)
-            raise IgnoreError(f"Ambiguous workspace ({schemes}). Use --no-ignore to bypass detection.") from error
-        ####
-        # Outside a workspace, honor local .gitignore files without importing user-wide Git settings.
-        policy = GitPortablePolicy(resolved, environment={})
-    ####
+    policy = _ignore_policy(resolved, detect_vcs=detect_vcs, ignore_root=ignore_root)
 
     for directory, names, files in IgnoreWalker(policy).walk(top=resolved, onerror=on_error):
         yield IgnoreWalkEntry(root / directory.relative_to(resolved), names, files)
@@ -225,6 +279,8 @@ def _walk_python_files(
     include_stubs: bool,
     include_markdown: bool,
     respect_ignores: bool,
+    detect_vcs: bool,
+    ignore_root: Path | None,
 ) -> set[Path]:
     """Return unique paths under the root that pass the file filters, recording traversal errors separately."""
     files: set[Path] = set()
@@ -233,7 +289,13 @@ def _walk_python_files(
         errors.append(f"{display_path(root)}: {error}")
     ####
 
-    for current, names, filenames in _walk_directories(root, respect_ignores=respect_ignores, on_error=on_error):
+    for current, names, filenames in _walk_directories(
+        root,
+        respect_ignores=respect_ignores,
+        detect_vcs=detect_vcs,
+        ignore_root=ignore_root,
+        on_error=on_error,
+    ):
         kept_directories: list[str] = []
         for name in sorted(names):
             child = current / name
@@ -303,18 +365,41 @@ def discover_python_files(
     include_stubs: bool = False,
     include_markdown: bool = False,
     respect_ignores: bool = True,
+    detect_vcs: bool = True,
+    ignore_root: Path | None = None,
 ) -> DiscoveryResult:
     """Return sorted, unique files and any discovery errors.
 
     Recursive scans respect VCS ignores by default. Set ``respect_ignores=False`` to skip
-    workspace detection and ignore rules. Explicit files bypass recursive exclusions.
+    workspace detection and ignore rules. Set ``detect_vcs=False`` to skip workspace
+    detection and client calls while still honouring ``.gitignore`` files. ``ignore_root``
+    stops workspace and ignore-file discovery above that directory. Explicit files bypass
+    recursive exclusions. ``files`` is sorted and unique. ``errors`` lists diagnostics in
+    discovery order; a non-empty list means ignore rules could not be applied safely.
     """
     files: dict[Path, Path] = {}
     errors: list[str] = []
     includes = tuple(include_patterns)
     patterns = tuple(exclude_patterns)
+    resolved_ignore_root: Path | None = None
+    if not respect_ignores and (ignore_root is not None or not detect_vcs):
+        errors.append("ignore_root and detect_vcs require respect_ignores=True")
+        return DiscoveryResult(files=[], errors=errors)
+    ####
+    if ignore_root is not None:
+        try:
+            resolved_ignore_root = resolve_ignore_root(ignore_root)
+        except ValueError as error:
+            errors.append(str(error))
+            return DiscoveryResult(files=[], errors=errors)
+        ####
+    ####
     for path in paths:
         try:
+            if resolved_ignore_root is not None and path.exists() and not path_is_within(path, resolved_ignore_root):
+                errors.append(f"{display_path(path)}: path is outside ignore root {display_path(resolved_ignore_root)}")
+                continue
+            ####
             if path.is_file():
                 if not _is_supported_source_file(
                     path,
@@ -348,6 +433,8 @@ def discover_python_files(
                     include_stubs,
                     include_markdown,
                     respect_ignores,
+                    detect_vcs,
+                    resolved_ignore_root,
                 ):
                     _remember_file(files, discovered)
                 ####
@@ -355,7 +442,7 @@ def discover_python_files(
             ####
             errors.append(f"{display_path(path)}: path does not exist")
         except (IgnoreError, ValueError) as error:
-            detail = _ignore_discovery_detail(error, path)
+            detail = _ignore_discovery_detail(error, path, resolved_ignore_root)
             errors.append(f"{display_path(path)}: ignore discovery failed: {detail}")
         except OSError as error:
             errors.append(f"{display_path(path)}: {error}")
@@ -374,8 +461,14 @@ def python_files(
     include_stubs: bool = False,
     include_markdown: bool = False,
     respect_ignores: bool = True,
+    detect_vcs: bool = True,
+    ignore_root: Path | None = None,
 ) -> list[Path]:
-    """Return sorted, unique files using the same ignore rules as discover_python_files, discarding errors."""
+    """Return sorted, unique files using the same ignore rules as discover_python_files, discarding errors.
+
+    The list contains each discovered path once, in sorted order. Discovery errors are
+    omitted; callers that must fail closed should use ``discover_python_files``.
+    """
     result = discover_python_files(
         paths,
         include_patterns=include_patterns,
@@ -384,6 +477,8 @@ def python_files(
         include_stubs=include_stubs,
         include_markdown=include_markdown,
         respect_ignores=respect_ignores,
+        detect_vcs=detect_vcs,
+        ignore_root=ignore_root,
     )
     return result.files
 ####

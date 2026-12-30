@@ -100,6 +100,11 @@ def test_empty_and_list_only(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     path.write_bytes(b"if :\n")
     (tmp_path / "hidden.py").touch()
     (tmp_path / "scope-markers.toml").write_bytes(b"invalid = [")
+    assert cli.main(["--list-files", "--exclude", "hidden.py", str(tmp_path)]) == 2
+    listed = capsys.readouterr()
+    assert listed.out.splitlines() == []
+    assert "scope-markers.toml" in listed.err
+    (tmp_path / "scope-markers.toml").unlink()
     assert cli.main(["--list-files", "--exclude", "hidden.py", str(tmp_path)]) == 0
     assert capsys.readouterr().out.splitlines() == [str(path)]
     assert cli.main(["--list-files", "--output-format", "json", str(path)]) == 0

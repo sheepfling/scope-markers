@@ -24,6 +24,7 @@ from ._policy import (
     PolicyError,
     find_config,
     list_selectors,
+    load_discovery_config,
     policy_with_cli_overrides,
     resolve_with_overrides,
 )
@@ -48,6 +49,8 @@ class ResolvedSettings(NamedTuple):
     policy: MarkerPolicy
     config: Path | None
     overrides: tuple[PerFileOverride, ...]
+    detect_vcs: bool
+    ignore_root: Path | None
 ####
 
 
@@ -72,7 +75,49 @@ def _resolved_policy(args: argparse.Namespace, path: Path) -> ResolvedSettings:
         max_depth=args.max_depth,
         mark_stubs=args.mark_stubs,
     )
-    return ResolvedSettings(policy=effective, config=config, overrides=resolution.overrides)
+    loaded = load_discovery_config(config)
+    detect_vcs = True if loaded.detect_vcs is None else loaded.detect_vcs
+    if args.detect_vcs is not None:
+        detect_vcs = bool(args.detect_vcs)
+    ####
+    ignore_root = args.ignore_root if args.ignore_root is not None else loaded.ignore_root
+    return ResolvedSettings(
+        policy=effective,
+        config=config,
+        overrides=resolution.overrides,
+        detect_vcs=detect_vcs,
+        ignore_root=ignore_root,
+    )
+####
+
+
+def _config_path(args: argparse.Namespace, path: Path) -> Path | None:
+    """Return the configuration file that applies to ``path``, if any."""
+    if args.config is not None:
+        config: Path = args.config
+        return config
+    ####
+    if bool(args.isolated):
+        return None
+    ####
+    start = path if path.is_dir() else path.parent
+    return find_config(start)
+####
+
+
+def _discovery_options(args: argparse.Namespace, path: Path) -> tuple[bool, Path | None]:
+    """Return effective VCS detection and ignore-root values for one scan path.
+
+    Command-line flags override configuration. ``detect_vcs`` defaults to true.
+    ``ignore_root`` is ``None`` when neither the command line nor config sets it.
+    """
+    loaded = load_discovery_config(_config_path(args, path))
+    detect_vcs = True if loaded.detect_vcs is None else loaded.detect_vcs
+    if args.detect_vcs is not None:
+        detect_vcs = bool(args.detect_vcs)
+    ####
+    ignore_root = args.ignore_root if args.ignore_root is not None else loaded.ignore_root
+    return detect_vcs, ignore_root
 ####
 
 
@@ -111,7 +156,15 @@ def _report_policy(parser: argparse.ArgumentParser, args: argparse.Namespace) ->
     try:
         settings = _resolved_policy(args, path)
         if args.show_settings is not None:
-            show_settings(path, settings.config, settings.policy, settings.overrides, as_json=as_json)
+            show_settings(
+                path,
+                settings.config,
+                settings.policy,
+                settings.overrides,
+                detect_vcs=settings.detect_vcs,
+                ignore_root=settings.ignore_root,
+                as_json=as_json,
+            )
         else:
             _explain(args, path, settings.policy)
         ####
@@ -250,16 +303,32 @@ def _run_files(args: argparse.Namespace) -> int:
         paths = [args.stdin_filename or Path("stdin.md" if args.markdown else "stdin.py")]
         report = FileReport(paths, [])
     else:
-        discovery = discover_python_files(
-            paths,
-            include_patterns=tuple(args.include),
-            exclude_patterns=tuple(args.exclude),
-            use_default_excludes=not args.no_default_excludes,
-            respect_ignores=not args.no_ignore,
-            include_stubs=args.mark_stubs,
-            include_markdown=args.markdown,
-        )
-        report = FileReport(discovery.files, discovery.errors)
+        discovered: dict[Path, Path] = {}
+        errors: list[str] = []
+        for path in paths:
+            try:
+                detect_vcs, ignore_root = (True, None) if args.no_ignore else _discovery_options(args, path)
+            except PolicyError as error:
+                errors.append(str(error))
+                continue
+            ####
+            discovery = discover_python_files(
+                [path],
+                include_patterns=tuple(args.include),
+                exclude_patterns=tuple(args.exclude),
+                use_default_excludes=not args.no_default_excludes,
+                respect_ignores=not args.no_ignore,
+                detect_vcs=detect_vcs,
+                ignore_root=ignore_root,
+                include_stubs=args.mark_stubs,
+                include_markdown=args.markdown,
+            )
+            errors.extend(discovery.errors)
+            for found in discovery.files:
+                discovered.setdefault(found.resolve(), found)
+            ####
+        ####
+        report = FileReport(sorted(discovered.values()), errors)
     ####
 
     as_json = args.output_format == "json"

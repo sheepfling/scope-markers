@@ -173,7 +173,8 @@ _POLICY_KEYS: Final = frozenset(
         "rules",
     }
 )
-_CONFIG_KEYS: Final = _POLICY_KEYS | {"per-file"}
+_DISCOVERY_KEYS: Final = frozenset({"ignore-root", "detect-vcs"})
+_CONFIG_KEYS: Final = _POLICY_KEYS | _DISCOVERY_KEYS | {"per-file"}
 _PER_FILE_KEYS: Final = _POLICY_KEYS | {"patterns"}
 _RULE_KEYS: Final = _POLICY_KEYS - {"preset", "select", "extend-select", "ignore", "rules"}
 _FILTER_KEYS: Final = frozenset(
@@ -340,13 +341,28 @@ class PerFileOverride:
 ####
 
 
+class DiscoveryConfig(NamedTuple):
+    """Scan-wide ignore discovery settings loaded from one configuration file.
+
+    ``detect_vcs`` is ``None`` when the file does not set the key, so callers keep
+    the default of detecting a workspace. ``ignore_root`` is an absolute path
+    resolved against the configuration directory, or ``None`` when unset.
+    Existence is checked later, when a scan uses the path.
+    """
+
+    detect_vcs: bool | None
+    ignore_root: Path | None
+####
+
+
 @dataclass(frozen=True, slots=True)
 class _PolicyConfiguration:
-    """A base policy and the per-file overrides loaded from one TOML file."""
+    """A base policy, discovery settings, and per-file overrides from one TOML file."""
 
     policy: MarkerPolicy
     directory: Path
     overrides: tuple[PerFileOverride, ...]
+    discovery: DiscoveryConfig
 ####
 
 
@@ -546,6 +562,47 @@ def load_policy(config: Path | None) -> MarkerPolicy:
 ####
 
 
+def load_discovery_config(config: Path | None) -> DiscoveryConfig:
+    """Return scan-wide discovery settings from one configuration file.
+
+    A missing file argument yields unset values. Relative ``ignore-root`` paths
+    are resolved against the configuration file's directory. Marker-policy keys
+    are not validated here, so listing and stripping can still read discovery
+    settings from a file whose selectors are invalid.
+    """
+    if config is None:
+        return _empty_discovery()
+    ####
+    try:
+        with config.open("rb") as stream:
+            document: object = tomllib.load(stream)
+        ####
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError) as error:
+        raise PolicyError(f"{display_path(config)}: {error}") from error
+    ####
+    directory = config.resolve().parent
+    if config.name == "pyproject.toml":
+        project = _table(document, f"{display_path(config)} root")
+        tool = project.get("tool")
+        if tool is None:
+            return _empty_discovery()
+        ####
+        settings = _table(tool, f"{display_path(config)} tool table").get("scope-markers")
+    else:
+        settings = document
+    ####
+    if settings is None:
+        return _empty_discovery()
+    ####
+    try:
+        table = _table(settings, f"{display_path(config)} scope-markers settings")
+        return _discovery_from_mapping(table, directory)
+    except PolicyError as error:
+        raise _located_error(config, error) from error
+    ####
+####
+
+
 def resolve_policy(config: Path | None, path: Path) -> MarkerPolicy:
     """Resolve one configuration's ordered per-file overrides for ``path``."""
     return resolve_with_overrides(config, path).policy
@@ -584,9 +641,34 @@ def resolve_with_overrides(config: Path | None, path: Path) -> PolicyResolution:
 ####
 
 
+def _discovery_from_mapping(settings: Settings, directory: Path) -> DiscoveryConfig:
+    """Return discovery settings from a validated configuration table.
+
+    ``ignore-root`` is resolved against ``directory`` when the value is relative.
+    """
+    detect_vcs = _bool(settings["detect-vcs"], "detect-vcs") if "detect-vcs" in settings else None
+    if "ignore-root" not in settings:
+        return DiscoveryConfig(detect_vcs=detect_vcs, ignore_root=None)
+    ####
+    raw = settings["ignore-root"]
+    if not isinstance(raw, str) or not raw:
+        raise PolicyError("ignore-root must be a non-empty path string", "ignore-root")
+    ####
+    candidate = Path(raw)
+    resolved = candidate if candidate.is_absolute() else directory / candidate
+    return DiscoveryConfig(detect_vcs=detect_vcs, ignore_root=resolved.expanduser().resolve(strict=False))
+####
+
+
+def _empty_discovery() -> DiscoveryConfig:
+    """Return unset discovery settings."""
+    return DiscoveryConfig(detect_vcs=None, ignore_root=None)
+####
+
+
 def _load_configuration(config: Path | None) -> _PolicyConfiguration:
     if config is None:
-        return _PolicyConfiguration(statements_policy(), Path().absolute(), ())
+        return _PolicyConfiguration(statements_policy(), Path().absolute(), (), _empty_discovery())
     ####
     try:
         with config.open("rb") as stream:
@@ -595,25 +677,27 @@ def _load_configuration(config: Path | None) -> _PolicyConfiguration:
     except (OSError, UnicodeError, tomllib.TOMLDecodeError) as error:
         raise PolicyError(f"{display_path(config)}: {error}") from error
     ####
+    directory = config.resolve().parent
     if config.name == "pyproject.toml":
         project = _table(document, f"{display_path(config)} root")
         tool = project.get("tool")
         if tool is None:
-            return _PolicyConfiguration(statements_policy(), config.resolve().parent, ())
+            return _PolicyConfiguration(statements_policy(), directory, (), _empty_discovery())
         ####
         settings = _table(tool, f"{display_path(config)} tool table").get("scope-markers")
     else:
         settings = document
     ####
     if settings is None:
-        return _PolicyConfiguration(statements_policy(), config.resolve().parent, ())
+        return _PolicyConfiguration(statements_policy(), directory, (), _empty_discovery())
     ####
     try:
         table = _table(settings, f"{display_path(config)} scope-markers settings")
         return _PolicyConfiguration(
             policy_from_mapping(table),
-            config.resolve().parent,
+            directory,
             _per_file_overrides(table),
+            _discovery_from_mapping(table, directory),
         )
     except PolicyError as error:
         raise _located_error(config, error) from error
