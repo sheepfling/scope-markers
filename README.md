@@ -1081,6 +1081,49 @@ The changelog records public API changes before 1.0.
 `setuptools-scm` derives the package version from Git. A clean checkout tagged `v0.0.3` builds version
 `0.0.3`. Untagged development commits receive a PEP 440 development version.
 
+GitHub Actions publishes tagged releases with PyPI Trusted Publishing. The workflow file is
+`.github/workflows/publish.yml` and the GitHub environment is `pypi`. Pushing a `vX.Y.Z` tag builds
+the sdist and wheel once from that tag, checks them, and uploads those exact files. A manual run of
+the same workflow rehearses the checks and never uploads. Pull requests that change the workflow
+also cannot upload.
+
+A tag is published only when all of the following hold:
+
+- the tag version matches the versions recorded in both distributions;
+- the tagged commit is on `main`;
+- `python -m scripts.ci` passes on Linux and Windows for that commit;
+- `twine check --strict` accepts the distributions;
+- the built wheel installs in a clean environment and reports the tag version;
+- that version is not already on PyPI.
+
+If the version is already on PyPI, the workflow fails with an error instead of overwriting files or
+skipping the upload.
+
+Release from a clean `main` checkout after the intended commit is merged:
+
+```bash
+git checkout main
+git pull
+git tag vX.Y.Z
+git push origin vX.Y.Z
+```
+
+Replace `vX.Y.Z` with the new version. Approve the `pypi` environment deployment if GitHub asks.
+Confirm the files on [PyPI](https://pypi.org/project/scope-markers/).
+
+To rehearse without uploading, open the Publish workflow in GitHub Actions and run it manually on
+`main` or on an existing `v*` tag.
+
+If Trusted Publishing is unavailable, build and upload by hand from a tagged checkout that has Git
+history:
+
+```bash
+python -m pip install build twine
+python -m build
+python -m twine check --strict dist/*
+python -m twine upload dist/*
+```
+
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 [python-badge]: https://img.shields.io/badge/Python-3.11--3.15-3776AB?logo=python&logoColor=white

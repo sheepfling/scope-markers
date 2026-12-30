@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Publish tagged releases from GitHub Actions with PyPI Trusted Publishing. A `v*` tag builds the
+  sdist and wheel once, checks them, and uploads those files. Manual runs rehearse without uploading.
 - When Git cannot interpret a discovered repository, ignore discovery now names the `.git`
   path that was found. The diagnostic suggests `git -C <directory> rev-parse --show-toplevel`
   so Git can print its own explanation, `--no-detect-vcs` to skip repository detection while
