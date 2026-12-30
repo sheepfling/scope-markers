@@ -154,6 +154,22 @@ def test_parent_broken_git_file_is_named_from_nested_scan(tmp_path: Path, capsys
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="Git required for repository discovery")
+def test_git_marker_path_with_shell_metacharacters_is_quoted(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    workspace = tmp_path / "project's"
+    marker = workspace / ".git"
+    source = _write_unmarked_source(workspace / "src")
+    marker.write_text("gitdir: missing-git-dir\n", encoding="utf-8")
+
+    error = _assert_git_discovery_failure(workspace / "src", marker, source, capsys)
+    quoted_worktree = quote_shell_path(marker.resolve().parent)
+    assert quoted_worktree != str(marker.resolve().parent)
+    assert f"git -C {quoted_worktree} rev-parse --show-toplevel" in error
+####
+
+
+@pytest.mark.skipif(shutil.which("git") is None, reason="Git required for repository discovery")
 def test_dubious_ownership_names_valid_git_marker(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
