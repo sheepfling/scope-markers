@@ -10,7 +10,7 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dynamic = ["version"]
-dependencies = ["ignore-walk==0.0.3"]
+dependencies = ["ignore-walk==0.0.4"]
 
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -45,7 +45,7 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [tool.setuptools_scm]
-fallback_version = "0.0.3"
+fallback_version = "0.0.4"
 version_scheme = "no-guess-dev"
 
 [tool.pytest.ini_options]

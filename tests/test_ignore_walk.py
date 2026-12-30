@@ -65,8 +65,9 @@ def test_git_membership_in_ignored_subtree(
 ####
 
 
+@pytest.mark.skipif(shutil.which("git") is None, reason="Git required for repository discovery")
 def test_ambiguous_workspace_blocks_writes_until_bypassed(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    (tmp_path / ".git").mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "master", str(tmp_path)], check=True)
     (tmp_path / ".hg").mkdir()
     path = tmp_path / "example.py"
     path.write_bytes(b"if ok: run()\n")
@@ -78,9 +79,10 @@ def test_ambiguous_workspace_blocks_writes_until_bypassed(tmp_path: Path, capsys
 ####
 
 
+@pytest.mark.skipif(shutil.which("git") is None, reason="Git required for repository discovery")
 def test_missing_git_client_preserves_parent_ignore_rules(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    subprocess.run(["git", "init", "-q", "-b", "master", str(tmp_path)], check=True)
     monkeypatch.setenv("PATH", str(tmp_path))
-    (tmp_path / ".git").mkdir()
     (tmp_path / ".gitignore").write_text("*.generated.py\n", encoding="utf-8")
     package = tmp_path / "src"
     package.mkdir()
@@ -203,9 +205,10 @@ def test_dubious_ownership_names_valid_git_marker(
 ####
 
 
+@pytest.mark.skipif(shutil.which("git") is None, reason="Git required for repository discovery")
 def test_portable_gitignore_parse_error_keeps_original_message(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    subprocess.run(["git", "init", "-q", "-b", "master", str(tmp_path)], check=True)
     monkeypatch.setenv("PATH", str(tmp_path))
-    (tmp_path / ".git").mkdir()
     (tmp_path / ".gitignore").write_text("[z-a]\n", encoding="utf-8")
     source = tmp_path / "example.py"
     source.touch()
@@ -217,4 +220,33 @@ def test_portable_gitignore_parse_error_keeps_original_message(tmp_path: Path, m
     assert "invalid Git-ignore pattern" in result.errors[0]
     assert "Found .git at" not in result.errors[0]
     assert "--no-ignore" not in result.errors[0]
+####
+
+
+def test_stray_empty_git_directory_above_project_does_not_block_scan(tmp_path: Path) -> None:
+    (tmp_path / ".git").mkdir()
+    source = _write_unmarked_source(tmp_path / "a" / "b" / "project" / "src")
+
+    result = api.discover_python_files([source.parent])
+    assert result == api.DiscoveryResult([source], [])
+    assert cli.main(["--list-files", str(source.parent)]) == 0
+####
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permissions required for an unreadable Git marker")
+def test_unreadable_git_marker_fails_without_writing(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    marker = tmp_path / ".git"
+    marker.mkdir()
+    source = _write_unmarked_source(tmp_path / "src")
+    original = source.read_bytes()
+    marker.chmod(0)
+    try:
+        assert cli.main(["--fix", str(source.parent)]) == 2
+        error = capsys.readouterr().err
+        assert "ignore discovery failed" in error
+        assert "Permission denied" in error or "cannot read workspace marker" in error
+        assert source.read_bytes() == original
+    finally:
+        marker.chmod(0o755)
+    ####
 ####
