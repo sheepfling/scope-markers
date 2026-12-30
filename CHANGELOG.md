@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- When Git cannot interpret a discovered repository, ignore discovery now names the `.git`
+  path that was found. The diagnostic suggests `git -C <directory> rev-parse --show-toplevel`
+  so Git can print its own explanation, or `--no-ignore` to skip ignore rules. Files normally
+  excluded by `.gitignore` are processed only after that explicit bypass. Git stderr stays
+  withheld, and the scan still fails without writing files.
+
 ## 0.0.3
 
 - Recursive scans now use `ignore-walk` to skip ignored files and retain files known to be tracked.

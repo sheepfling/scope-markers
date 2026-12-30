@@ -579,6 +579,11 @@ unavailable, portable rules may also exclude tracked files. Outside a workspace,
 files apply from the scan root down. Use `--no-ignore` to skip workspace detection, client calls
 and ignore rules. Use it when scanning untrusted trees. Explicit file arguments bypass these checks.
 
+If Git cannot interpret a discovered repository, the scan fails and names the `.git` path that
+was found. Run `git -C <directory> rev-parse --show-toplevel` to see Git's own explanation, or
+use `--no-ignore` to skip ignore rules. Files normally excluded by `.gitignore` are processed
+only after that bypass. Discovery errors do not include Git stderr.
+
 Compare the file lists before applying fixes.
 
 ```bash
