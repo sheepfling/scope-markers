@@ -146,6 +146,8 @@ def _workspace_in_range(scan_root: Path, ignore_root: Path | None) -> Workspace 
     """
     try:
         workspace = discover_workspace(scan_root)
+    except OSError as error:
+        raise IgnoreError(f"cannot read workspace marker: {error}") from error
     except WorkspaceDiscoveryError as error:
         if not error.candidates:
             return None

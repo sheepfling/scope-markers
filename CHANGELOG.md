@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.0.4 (unreleased)
 
 - When Git cannot interpret a discovered repository, ignore discovery now names the `.git`
   path that was found. The diagnostic suggests `git -C <directory> rev-parse --show-toplevel`
@@ -19,6 +19,10 @@
   A relative configured `ignore-root` is resolved against the configuration file's directory.
   `--show-settings` reports the effective values. The Python discovery API accepts
   `ignore_root` and `detect_vcs` with defaults that keep the previous behaviour.
+- Require `ignore-walk` 0.0.4. Empty or otherwise invalid `.git` directories are skipped during
+  workspace discovery, so a scan of `./src` can proceed when a stray `.git` directory sits
+  several folders above a project with no repository. A broken `.git` file and an unreadable
+  Git marker still fail with exit status 2 and write no files.
 
 ## 0.0.3
 

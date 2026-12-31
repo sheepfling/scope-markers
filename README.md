@@ -1078,8 +1078,8 @@ GitHub Actions runs the CI command on Python 3.11 and 3.15 on Linux and Windows.
 Scope Markers is in early development. Pin the version if exact behavior matters.
 The changelog records public API changes before 1.0.
 
-`setuptools-scm` derives the package version from Git. A clean checkout tagged `v0.0.3` builds version
-`0.0.3`. Untagged development commits receive a PEP 440 development version.
+`setuptools-scm` derives the package version from Git. A clean checkout tagged `v0.0.4` builds version
+`0.0.4`. Untagged development commits receive a PEP 440 development version.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
 
